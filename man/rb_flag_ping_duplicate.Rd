@@ -96,6 +96,7 @@ Other flag pings:
 \code{\link[=rb_add_ping_outcome]{rb_add_ping_outcome()}},
 \code{\link[=rb_add_ping_speed]{rb_add_ping_speed()}},
 \code{\link[=rb_create_ping_limits]{rb_create_ping_limits()}},
+\code{\link[=rb_flag_ping_clock_jump]{rb_flag_ping_clock_jump()}},
 \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}},
 \code{\link[=rb_flag_ping_invalid]{rb_flag_ping_invalid()}},
 \code{\link[=rb_flag_ping_port]{rb_flag_ping_port()}},

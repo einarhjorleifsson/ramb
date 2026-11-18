@@ -806,6 +806,19 @@ etiquette_cases <- local({
       note = "whacks1 (46 pings), unflagged: one SQL query, a data frame registered and collected."
     ),
     list(
+      fn = "rb_flag_ping_clock_jump",
+      main = "x",
+      args = function() {
+        x <- fresh(whacks1)
+        x$speed <- 8
+        list(x = x)
+      },
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "whacks1 with a recorded speed of 8 knots: one SQL query, a data frame registered and collected."
+    ),
+    list(
       fn = "rb_flag_ping_port",
       main = "pings",
       args = function() {

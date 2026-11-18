@@ -1,3 +1,19 @@
+# ramb 2026.11.18.1
+
+- `rb_flag_ping_clock_jump()`: where a stream's clock jumps ahead by a zone's step (an hour or two by default), as a
+  device or a script on a clock that keeps summer time writes the pings after the change an hour ahead of those
+  before it. Asked for by ogis's track viewer (its wish list, item 3), from the maintainer's own finding of
+  2026-11-04, in a case study whose tracks jump ahead at 01:00 on both spring nights. Two witnesses, at the
+  maintainer's word: the track, where both ends of a step record a steady speed (the step's written time less the
+  jump is its distance over that speed), and the calendar, where the vessel stands still or changes speed (the step
+  starts within 3 h of a change of clock, by default the EU's, the last Sunday of March at 01:00 UTC, and less the
+  jump it is the step beside it). Adds `ping_clock_jump_s` and `ping_clock_jump_basis` on the first ping after a
+  jump, and `ping_clock_shift_s` on every ping; nothing is set aside and the written time is kept
+  (`time - ping_clock_shift_s` puts a stream on its first clock). On `dansk` it finds no jump, and each of 444 jumps
+  planted at a steady moving step. In the case study it finds the three jumps the maintainer found, all of vessels
+  standing still, and none of the 35 other steps of standing vessels an hour or two longer than the step before. A
+  clock set back (summer time ending) is not looked for: it writes an hour twice, and a shift carries on past it.
+
 # ramb 2026.11.18
 
 Two additions asked for by ogis's track viewer, which offers a vessel's trips one at a time and maps effort by gear

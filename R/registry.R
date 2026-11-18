@@ -188,6 +188,16 @@
     c("ping_flag", "ping_flag_basis"),
     after = "rb_flag_ping_duplicate"
   ),
+  # a stream's clock that jumps ahead by a zone's step (ogis's wish list, item 3, 2026-11-18)
+  .rb_step(
+    "rb_flag_ping_clock_jump",
+    "ping",
+    "step",
+    "x",
+    c("vid", "time", "lon", "lat", "speed"),
+    c("ping_clock_jump_s", "ping_clock_jump_basis", "ping_clock_shift_s"),
+    after = "rb_flag_ping_duplicate"
+  ),
   # step 0: the speed of the pings left, within each stream (fishycode plan 062 step 4b)
   .rb_step(
     "rb_add_ping_speed",
