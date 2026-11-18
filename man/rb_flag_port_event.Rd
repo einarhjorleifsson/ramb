@@ -93,6 +93,7 @@ confirms.
 }
 \seealso{
 Other trip:
+\code{\link[=rb_add_trip_gear]{rb_add_trip_gear()}},
 \code{\link[=rb_add_trip_time]{rb_add_trip_time()}},
 \code{\link[=rb_add_voyages]{rb_add_voyages()}},
 \code{\link[=rb_create_port_calls]{rb_create_port_calls()}},

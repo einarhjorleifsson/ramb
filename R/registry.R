@@ -252,7 +252,15 @@
     "builder",
     "pings",
     c("vid", "time"),
-    c("voyage_id", "T1", "T2", "port_from", "port_to", "n_pings"),
+    c(
+      "voyage_id",
+      "voyage_key",
+      "T1",
+      "T2",
+      "port_from",
+      "port_to",
+      "n_pings"
+    ),
     after = "rb_create_port_calls"
   ),
   .rb_step(
@@ -263,6 +271,7 @@
     c("vid", "T1", "T2"),
     c(
       "voyage_id",
+      "voyage_key",
       "T1_voyage",
       "T2_voyage",
       "overlap_s",
@@ -293,6 +302,17 @@
     ),
     after = "rb_link_trip_voyages"
   ),
+  # the gear from ranked witnesses: the logbook, landings, the pings; `gear` by default. The gear itself is not
+  # listed: it is an input column of the records, and a missing one would name this step.
+  .rb_step(
+    "rb_add_trip_gear",
+    "trip",
+    "builder",
+    "trips",
+    character(0),
+    c("gear_from", "gear_basis", "gear_share", "gear_n", "gear_outcome"),
+    after = "rb_create_voyages"
+  ),
   .rb_step(
     "rb_link_trip_landings",
     "trip",
@@ -320,6 +340,7 @@
       "port_call_port_id",
       "port_call_id",
       "voyage_id",
+      "voyage_key",
       "trip_id",
       "trip_basis"
     ),

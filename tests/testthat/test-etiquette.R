@@ -1057,6 +1057,29 @@ etiquette_cases <- local({
       note = "`witnesses` may be lazy too."
     ),
     list(
+      fn = "rb_add_trip_gear",
+      main = "trips",
+      args = function() {
+        w <- tibble::tibble(
+          tid = c(1L, 1L, 1L, 2L, 2L, 4L),
+          witness = c("pings", "pings", "logbook", "pings", "pings", "logbook"),
+          gear = c("OTB", "GNS", "OTB", "GNS", NA, "GTR"),
+          weight = c(2, 1, 1, 1, 1, 1)
+        )
+        list(
+          trips = tibble::tibble(tid = 1:4, .rid = 1:4),
+          witnesses = w,
+          keys = "tid",
+          rank = c("logbook", "pings"),
+          basis = c(logbook = "recorded", pings = "derived")
+        )
+      },
+      shape = "same",
+      lazy = TRUE,
+      sf = FALSE,
+      note = "`witnesses` may be lazy too."
+    ),
+    list(
       fn = "rb_add_logbook_trip",
       main = "ve",
       args = function() {

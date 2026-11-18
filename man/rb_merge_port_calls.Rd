@@ -69,6 +69,7 @@ rb_merge_port_calls(calls)[, c("port_call_id", "T_in", "T_out")] # as a run on a
 }
 \seealso{
 Other trip:
+\code{\link[=rb_add_trip_gear]{rb_add_trip_gear()}},
 \code{\link[=rb_add_trip_time]{rb_add_trip_time()}},
 \code{\link[=rb_add_voyages]{rb_add_voyages()}},
 \code{\link[=rb_create_port_calls]{rb_create_port_calls()}},

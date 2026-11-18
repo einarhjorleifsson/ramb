@@ -65,13 +65,20 @@ iapesca's values (above).}
 \item{batch_pings}{For \code{"jepol"} and \code{"cnr"} on a lazy table: about this many pings are collected at a
 time, whole vessels.}
 
-\item{vid, time, port_id, speed, lon, lat}{The ping columns, if named otherwise.}
+\item{vid, time, port_id, speed, lon, lat}{The ping columns, if named otherwise. \code{port_calls} hold the vessel under
+the pings' name for it, as \code{\link[=rb_create_port_calls]{rb_create_port_calls()}} gives them back, or under \code{vid}.}
 }
 \value{
-One row per voyage: \code{vid}, \code{year} (with \code{by_year}), \code{voyage_id}, \code{T1}, \code{T2}, \code{port_from},
+One row per voyage: \code{vid}, \code{year} (with \code{by_year}), \code{voyage_id}, \code{voyage_key}, \code{T1}, \code{T2}, \code{port_from},
 \code{port_to}, \code{n_pings}; for \code{"dwell"} and \code{"runs"} also \code{open_start} and \code{open_end} (no port call before or
 after the voyage: the start or end of the vessel's series, or a New Year cut with \code{by_year}) and \code{short}
 (fewer than \code{short_pings} pings). A data frame for data frame input, a lazy table for lazy input.
+
+\code{voyage_id} numbers a vessel's voyages from 1 (with \code{by_year}, each year from 1), so it names a voyage only
+together with \code{vid} (and \code{year}). \code{voyage_key} names it alone, across vessels and years: the text
+\code{"<vid>:<year>:<voyage_id>"}, or \code{"<vid>:<voyage_id>"} without \code{by_year} (\code{"EX_1:2013:4"}). A whole number is
+written without decimals whatever its type, so a vessel id read as a double gives the key its integer gives.
+The key is as stable as \code{voyage_id}: the same pings and settings give the same keys.
 }
 \description{
 A step-1 builder of the fishing-activity flow. Five methods, one result: a table of voyages. Voyages and port
@@ -145,6 +152,7 @@ a trip by its last fix's date; here voyages are numbered.
 }
 \seealso{
 Other trip:
+\code{\link[=rb_add_trip_gear]{rb_add_trip_gear()}},
 \code{\link[=rb_add_trip_time]{rb_add_trip_time()}},
 \code{\link[=rb_add_voyages]{rb_add_voyages()}},
 \code{\link[=rb_create_port_calls]{rb_create_port_calls()}},

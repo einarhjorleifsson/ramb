@@ -1,3 +1,32 @@
+# ramb 2026.11.18
+
+Two additions asked for by ogis's track viewer, which offers a vessel's trips one at a time and maps effort by gear
+(2026-11-18).
+
+- Every voyage has a key of its own, `voyage_key`, one value across vessels and years: `rb_create_voyages()` (all
+  five methods) gives it after `voyage_id`, and `rb_add_voyages()` (on each ping of a voyage) and
+  `rb_link_trip_voyages()` carry it. `voyage_id` numbers a vessel's voyages from 1, with `by_year` each year from 1:
+  on `dansk`, voyage 1 is the first voyage of every vessel and year, and a viewer or a join needed `vid`, `year` and
+  `voyage_id` together (fishycode's `ais_catch.R` pastes them by hand). The key is their text,
+  `"<vid>:<year>:<voyage_id>"`, or `"<vid>:<voyage_id>"` without `by_year` (`"EX_1:2018:1"`). A whole number is
+  written without decimals whatever its type, so an MMSI read as a double gives the key its integer gives, on data
+  frames (in R) and lazy tables (in SQL) alike. `voyage_id` and `trip_id` are unchanged. Voyages made before this
+  release get their key in `rb_add_voyages()` and `rb_link_trip_voyages()`, as `rb_create_voyages()` makes it, and
+  `rb_link_trip_landings(trip_key = "voyage_key")` needs no key made by hand.
+- `rb_add_trip_gear()`: each trip's gear from ranked witnesses, as `rb_add_trip_time()` takes its departure. A
+  witness (the logbook, landings, the pings) gives the gear that holds most of its rows, or of their `weight` (a
+  ping's hours, a haul's kilograms), a tie to the gear that sorts first; a row with no gear is no vote. Each trip
+  takes the best-ranked witness's gear, with `gear_from`, `gear_basis` (the basis named for that witness, `"none"`
+  with no witness), `gear_share` (the share of the witness's weight the gear holds), `gear_n` and `gear_outcome`
+  (`"none"`, `"one"`, `"agree"`, `"differ"`). On `dansk`, whose pings carry a gear on the fishing pings only, each
+  voyage takes its pings' most usual gear (`keys = "voyage_key"`), and each vessel its voyages' (`keys = "vid"`). A
+  gear predicted from the track is not made here.
+- A vessel column named otherwise (`vid = boat`) is read in the tables beside the pings too: the port calls of
+  `rb_create_voyages(method = "dwell")` and `rb_add_voyages()`, and the voyages of `rb_add_voyages()` and
+  `rb_link_trip_voyages()`, take it under the pings' name, as `rb_create_port_calls()` and `rb_create_voyages()` give
+  it back, or under `vid`. Until now their joins read `vid` whatever the caller named it, and each of these calls
+  failed in DuckDB's binder (found while adding the voyage key).
+
 # ramb 2026.11.09.4
 
 A depth opens as fishycode's bathymetry map settled on (2026-11-09), at the maintainer's word: "the default ~6 colour

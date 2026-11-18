@@ -23,12 +23,13 @@ columns (\code{keys}).}
 \item{t2_fix}{\code{"end_of_t1_day"}: a trip window is extended to at least the end of its departure day, for
 logbooks that record \code{T2} as a date (midnight) or that put \code{T2} before \code{T1} on same-day trips; \code{"none"}.}
 
-\item{vid}{The vessel column, if named otherwise.}
+\item{vid}{The vessel column of \code{trips}, if named otherwise; \code{voyages} hold the vessel under the same name, as
+\code{\link[=rb_create_voyages]{rb_create_voyages()}} gives them back, or under \code{vid}.}
 }
 \value{
-One row per linked trip: \code{keys}, \code{vid}, the voyage's \code{year}, \code{voyage_id}, \code{T1_voyage}, \code{T2_voyage},
-\code{port_from}, \code{port_to}, \code{n_pings}, \code{overlap_s}, \code{trip_span_s}, \code{overlap_frac}, \code{n_candidates}, \code{basis}
-(\code{"ais_overlap"}). A data frame for data frame input, a lazy table for lazy input.
+One row per linked trip: \code{keys}, \code{vid}, the voyage's \code{year}, \code{voyage_id}, \code{voyage_key}, \code{T1_voyage},
+\code{T2_voyage}, \code{port_from}, \code{port_to}, \code{n_pings}, \code{overlap_s}, \code{trip_span_s}, \code{overlap_frac}, \code{n_candidates},
+\code{basis} (\code{"ais_overlap"}). A data frame for data frame input, a lazy table for lazy input.
 }
 \description{
 A step-1 link of the fishing-activity flow: each declared trip (e.g. a logbook trip) is linked to the voyage
@@ -38,6 +39,7 @@ linked to several trips.
 }
 \seealso{
 Other trip:
+\code{\link[=rb_add_trip_gear]{rb_add_trip_gear()}},
 \code{\link[=rb_add_trip_time]{rb_add_trip_time()}},
 \code{\link[=rb_add_voyages]{rb_add_voyages()}},
 \code{\link[=rb_create_port_calls]{rb_create_port_calls()}},

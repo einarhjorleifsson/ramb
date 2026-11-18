@@ -898,6 +898,77 @@ SELECT *, %s AS rb_year FROM ps",
   )
 }
 
+# The voyage key: one column that names a voyage across vessels and years (asked for by ogis's track viewer,
+# 2026-11-18, where trip 1 of `dansk` was twelve vessels' first trip). "<vid>:<year>:<voyage_id>", or
+# "<vid>:<voyage_id>" for voyages numbered over the vessel's whole series (no `year` column); NA where a part is. A
+# whole number is written without decimals whatever its type, so a vessel id read as a double (an MMSI from a csv)
+# gives the key that an integer or a string of its digits gives. A data frame's key is made in R, a lazy table's in
+# SQL; test-trip.R pins the two to each other.
+.rb_key_text <- function(x) {
+  if (is.factor(x)) {
+    x <- as.character(x)
+  }
+  out <- as.character(x)
+  if (is.double(x) && !inherits(x, "integer64")) {
+    w <- is.finite(x) & x == trunc(x) & abs(x) < 2^53
+    out[w] <- sprintf("%.0f", x[w] + 0) # + 0: no "-0"
+  }
+  out
+}
+
+.rb_key_sql <- function(col, proto) {
+  q <- sprintf('"%s"', col)
+  if (is.character(proto) || is.factor(proto)) {
+    return(sprintf("CAST(%s AS VARCHAR)", q))
+  }
+  d <- sprintf("CAST(%s AS DOUBLE)", q)
+  sprintf(
+    "CASE WHEN isfinite(%1$s) AND %1$s = trunc(%1$s) AND abs(%1$s) < 9007199254740992
+     THEN CAST(CAST(%2$s AS BIGINT) AS VARCHAR) ELSE CAST(%2$s AS VARCHAR) END",
+    d,
+    q
+  )
+}
+
+# A table that rides beside the pings (port calls, voyages) holds the vessel under the caller's name, as the function
+# that made it gave it back (`rb_create_port_calls(vid = boat)` gives `boat`); here it takes the grammar's `vid`, as
+# the pings do. One made under `vid` is used as it is. Until 2026.11.18 the joins read `vid` whatever the caller
+# named it, and a call with `vid = boat` failed in the SQL binder.
+.rb_side_in <- function(x, map) {
+  have <- if (inherits(x, "tbl_lazy")) colnames(x) else names(x)
+  if (!map[["vid"]] %in% have) {
+    return(x)
+  }
+  .rb_std_in(x, map["vid"])
+}
+
+# `x` (voyages: `vid` named `vid`, `voyage_id`, and `year` where they are numbered per year) with `voyage_key` after
+# `voyage_id`; a key already there is kept.
+.rb_with_voyage_key <- function(x, vid = "vid") {
+  have <- if (inherits(x, "tbl_lazy")) colnames(x) else names(x)
+  if ("voyage_key" %in% have) {
+    return(x)
+  }
+  parts <- c(vid, intersect("year", have), "voyage_id")
+  if (inherits(x, "tbl_lazy")) {
+    proto <- dplyr::collect(utils::head(
+      dplyr::select(x, dplyr::all_of(parts)),
+      0
+    ))
+    sql <- paste(
+      vapply(parts, function(p) .rb_key_sql(p, proto[[p]]), ""),
+      collapse = " || ':' || "
+    )
+    x <- dplyr::mutate(x, voyage_key = dplyr::sql(sql))
+  } else {
+    txt <- lapply(parts, function(p) .rb_key_text(x[[p]]))
+    key <- do.call(paste, c(txt, sep = ":"))
+    key[Reduce(`|`, lapply(txt, is.na))] <- NA_character_
+    x$voyage_key <- key
+  }
+  dplyr::relocate(x, "voyage_key", .after = "voyage_id")
+}
+
 # "runs" is what the removed rb_trip() numbered, "jepol" the removed rb_trip_jepol(). The jepol cut was
 # fixed on 2026-10-12 (the old function cut one ping before the longest gap); see the comment above
 # .rb_jepol_one() below, and NEWS.md.
@@ -973,12 +1044,19 @@ SELECT *, %s AS rb_year FROM ps",
 #'   iapesca's values (above).
 #' @param batch_pings For `"jepol"` and `"cnr"` on a lazy table: about this many pings are collected at a
 #'   time, whole vessels.
-#' @param vid,time,port_id,speed,lon,lat The ping columns, if named otherwise.
+#' @param vid,time,port_id,speed,lon,lat The ping columns, if named otherwise. `port_calls` hold the vessel under
+#'   the pings' name for it, as [rb_create_port_calls()] gives them back, or under `vid`.
 #'
-#' @return One row per voyage: `vid`, `year` (with `by_year`), `voyage_id`, `T1`, `T2`, `port_from`,
+#' @return One row per voyage: `vid`, `year` (with `by_year`), `voyage_id`, `voyage_key`, `T1`, `T2`, `port_from`,
 #'   `port_to`, `n_pings`; for `"dwell"` and `"runs"` also `open_start` and `open_end` (no port call before or
 #'   after the voyage: the start or end of the vessel's series, or a New Year cut with `by_year`) and `short`
 #'   (fewer than `short_pings` pings). A data frame for data frame input, a lazy table for lazy input.
+#'
+#'   `voyage_id` numbers a vessel's voyages from 1 (with `by_year`, each year from 1), so it names a voyage only
+#'   together with `vid` (and `year`). `voyage_key` names it alone, across vessels and years: the text
+#'   `"<vid>:<year>:<voyage_id>"`, or `"<vid>:<voyage_id>"` without `by_year` (`"EX_1:2013:4"`). A whole number is
+#'   written without decimals whatever its type, so a vessel id read as a double gives the key its integer gives.
+#'   The key is as stable as `voyage_id`: the same pings and settings give the same keys.
 #'
 #' @references For `"jepol"`: `define_trips_pol()` in `R/define_trips_pol.R` of the ICES Workshop WKSSFGEO,
 #'   <https://github.com/ices-eg/WKSSFGEO> (MIT), which reads the harbour flag `SI_HARB` of `vmstools`' tacsat
@@ -1078,8 +1156,12 @@ rb_create_voyages <- function(
   lazy_in <- inherits(pings, "tbl_lazy")
   con <- .rb_con_for(pings, port_calls)
   .rb_scope()
-  # a lazy result keeps what the call registered; a data frame's comes back as the pings came in
-  done <- function(out) if (lazy_in) .rb_hold(out) else .rb_as_given(out, pings)
+  # every method's voyages take their key here; a lazy result keeps what the call registered, a data frame's comes
+  # back as the pings came in
+  done <- function(out) {
+    out <- .rb_with_voyage_key(out, map[["vid"]])
+    if (lazy_in) .rb_hold(out) else .rb_as_given(out, pings)
+  }
   p <- .rb_as_lazy(.rb_std_in(pings, map[use]), con)
   if (method == "cnr") {
     return(done(.rb_cut_cnr(
@@ -1126,7 +1208,7 @@ rb_create_voyages <- function(
     # call's own rows (rb_rid 0), so a call no ping falls in still parts the sea before it from the sea after it,
     # and a call over New Year gives the next year's first voyage its port. They count in no voyage's n_pings.
     p_sql <- .rb_sql(dplyr::select(p, vid, time))
-    c_sql <- .rb_sql(.rb_as_lazy(port_calls, con))
+    c_sql <- .rb_sql(.rb_as_lazy(.rb_side_in(port_calls, map), con))
     yr <- function(t) if (by_year) sprintf("year(%s)", t) else "0"
     sprintf(
       "SELECT * FROM (%s)
@@ -1182,7 +1264,7 @@ FROM v WHERE n_pings >= %d",
     !!!stats::setNames(rlang::syms("vid"), map[["vid"]])
   )
   if (lazy_in) {
-    return(.rb_hold(out))
+    return(done(out))
   }
   out <- dplyr::collect(out)
   .rb_unregister(con)
@@ -1191,21 +1273,27 @@ FROM v WHERE n_pings >= %d",
 
 #' Add the voyage to each ping
 #'
-#' Step 1 of the fishing-activity flow. Each ping gets the voyage it lies in (`voyage_id`, from
+#' Step 1 of the fishing-activity flow. Each ping gets the voyage it lies in (`voyage_id` and `voyage_key`, from
 #' [rb_create_voyages()]) and, with `port_calls`, the port of the port call it lies in (`port_call_port_id`) and
 #' the port call's key (`port_call_id`, where the port calls carry one). `trip_id` is
 #' the voyage and `trip_basis` says where it came from: `"reconstructed"` (the track) or `"none"`. Declared
 #' trips (logbook) and landings as sources, and their reconciliation with the voyages, are planned for a
 #' later release. No ping is dropped.
 #'
+#' `voyage_id` and `trip_id` number a vessel's voyages (with `by_year`, per year), so the pings of twelve vessels'
+#' first voyages share `voyage_id` 1; `voyage_key` is one value per voyage across vessels and years, for grouping
+#' or choosing the pings of a voyage by one column. Voyages without a `voyage_key` (made before ramb 2026.11.18) get
+#' it here, as [rb_create_voyages()] makes it.
+#'
 #' @param pings A data frame or lazy DuckDB table with `vid` and `time`.
 #' @param voyages Voyages from [rb_create_voyages()].
 #' @param port_calls Optional port calls from [rb_create_port_calls()].
 #' @param by_year As in [rb_create_voyages()]: voyages are numbered per vessel and year.
-#' @param vid,time The ping columns, if named otherwise.
+#' @param vid,time The ping columns, if named otherwise. `voyages` and `port_calls` hold the vessel under the pings'
+#'   name for it, as [rb_create_voyages()] and [rb_create_port_calls()] give them back, or under `vid`.
 #'
 #' @return `pings` with `port_call_port_id` and `port_call_id` (with `port_calls`; the key where the port calls
-#'   carry one), `voyage_id`, `trip_id`, `trip_basis`: the same type, the same rows.
+#'   carry one), `voyage_id`, `voyage_key`, `trip_id`, `trip_basis`: the same type, the same rows.
 #' @family trip
 #' @export
 rb_add_voyages <- function(
@@ -1234,7 +1322,8 @@ rb_add_voyages <- function(
     pings <- .rb_with_rid(pings)
   }
   p <- .rb_as_lazy(.rb_std_in(pings, map), con)
-  v <- .rb_as_lazy(voyages, con)
+  # voyages made before 2026.11.18 have no key: it is made here as rb_create_voyages() makes it
+  v <- .rb_with_voyage_key(.rb_as_lazy(.rb_side_in(voyages, map), con))
   base <- if (is.null(port_calls)) {
     sprintf(
       "SELECT *, NULL::VARCHAR AS port_call_port_id, NULL::BIGINT AS port_call_id, row_number() OVER (PARTITION BY vid ORDER BY time) AS rb_rid FROM (%s)",
@@ -1245,7 +1334,7 @@ rb_add_voyages <- function(
       "SELECT * EXCLUDE (rb_year) FROM (%s)",
       .rb_ping_call_sql(
         .rb_sql(p),
-        .rb_sql(.rb_as_lazy(port_calls, con)),
+        .rb_sql(.rb_as_lazy(.rb_side_in(port_calls, map), con)),
         by_year,
         call_id = "port_call_id" %in% colnames(port_calls)
       )
@@ -1262,7 +1351,7 @@ rb_add_voyages <- function(
   sql <- sprintf(
     "
 WITH b AS (%s), v AS (%s),
-j AS (SELECT b.*, v.voyage_id FROM b LEFT JOIN v ON v.vid = b.vid %s AND b.time BETWEEN v.T1 AND v.T2
+j AS (SELECT b.*, v.voyage_id, v.voyage_key FROM b LEFT JOIN v ON v.vid = b.vid %s AND b.time BETWEEN v.T1 AND v.T2
       QUALIFY row_number() OVER (PARTITION BY b.vid, b.rb_rid ORDER BY v.T1) = 1)
 SELECT * EXCLUDE (%s), voyage_id AS trip_id,
        CASE WHEN voyage_id IS NULL THEN 'none' ELSE 'reconstructed' END AS trip_basis
@@ -1295,11 +1384,12 @@ FROM j",
 #' @param keys The columns that identify a trip, carried through (e.g. `c(".tid", "schema")`).
 #' @param t2_fix `"end_of_t1_day"`: a trip window is extended to at least the end of its departure day, for
 #'   logbooks that record `T2` as a date (midnight) or that put `T2` before `T1` on same-day trips; `"none"`.
-#' @param vid The vessel column, if named otherwise.
+#' @param vid The vessel column of `trips`, if named otherwise; `voyages` hold the vessel under the same name, as
+#'   [rb_create_voyages()] gives them back, or under `vid`.
 #'
-#' @return One row per linked trip: `keys`, `vid`, the voyage's `year`, `voyage_id`, `T1_voyage`, `T2_voyage`,
-#'   `port_from`, `port_to`, `n_pings`, `overlap_s`, `trip_span_s`, `overlap_frac`, `n_candidates`, `basis`
-#'   (`"ais_overlap"`). A data frame for data frame input, a lazy table for lazy input.
+#' @return One row per linked trip: `keys`, `vid`, the voyage's `year`, `voyage_id`, `voyage_key`, `T1_voyage`,
+#'   `T2_voyage`, `port_from`, `port_to`, `n_pings`, `overlap_s`, `trip_span_s`, `overlap_frac`, `n_candidates`,
+#'   `basis` (`"ais_overlap"`). A data frame for data frame input, a lazy table for lazy input.
 #' @family trip
 #' @export
 rb_link_trip_voyages <- function(
@@ -1315,7 +1405,7 @@ rb_link_trip_voyages <- function(
   con <- .rb_con_for(trips, voyages)
   .rb_scope()
   tr <- .rb_as_lazy(.rb_std_in(trips, map), con)
-  v <- .rb_as_lazy(voyages, con)
+  v <- .rb_with_voyage_key(.rb_as_lazy(.rb_side_in(voyages, map), con))
   kq <- paste(sprintf('"%s"', keys), collapse = ", ")
   kl <- paste(sprintf('lb."%s"', keys), collapse = ", ")
   fix <- if (t2_fix == "end_of_t1_day") {
@@ -1326,15 +1416,15 @@ rb_link_trip_voyages <- function(
   sql <- sprintf(
     "
 WITH lb AS (SELECT %s, vid, T1, T2, %s AS T2_fix FROM (%s) WHERE vid IS NOT NULL AND T1 IS NOT NULL),
-v AS (SELECT vid, year, voyage_id, T1, T2, port_from, port_to, n_pings FROM (%s)),
-ov AS (SELECT %s, lb.vid, v.year, v.voyage_id, v.T1 AS T1_voyage, v.T2 AS T2_voyage, v.port_from, v.port_to, v.n_pings,
+v AS (SELECT vid, year, voyage_id, voyage_key, T1, T2, port_from, port_to, n_pings FROM (%s)),
+ov AS (SELECT %s, lb.vid, v.year, v.voyage_id, v.voyage_key, v.T1 AS T1_voyage, v.T2 AS T2_voyage, v.port_from, v.port_to, v.n_pings,
               date_diff('second', greatest(lb.T1, v.T1), least(lb.T2_fix, v.T2)) AS overlap_s,
               date_diff('second', lb.T1, lb.T2_fix) AS trip_span_s
        FROM lb JOIN v ON lb.vid = v.vid AND v.T1 <= lb.T2_fix AND v.T2 >= lb.T1),
 ranked AS (SELECT *, row_number() OVER (PARTITION BY %s ORDER BY overlap_s DESC, n_pings DESC, T1_voyage, voyage_id) AS rn,
                   count(*) OVER (PARTITION BY %s) AS n_candidates
            FROM ov WHERE overlap_s > 0)
-SELECT %s, vid, year, voyage_id, T1_voyage, T2_voyage, port_from, port_to, n_pings, overlap_s, trip_span_s,
+SELECT %s, vid, year, voyage_id, voyage_key, T1_voyage, T2_voyage, port_from, port_to, n_pings, overlap_s, trip_span_s,
        round(overlap_s::DOUBLE / nullif(trip_span_s, 0), 4) AS overlap_frac, n_candidates, 'ais_overlap' AS basis
 FROM ranked WHERE rn = 1",
     kq,
@@ -1543,6 +1633,165 @@ SELECT t.*,
             WHEN tsp.rb_spread <= {tolerance} THEN 'agree' ELSE 'differ' END AS {n_outcome},
        tsp.rb_spread AS {n_spread}{psel}
 FROM ({tr_sql}) t LEFT JOIN tc USING ({kq}) LEFT JOIN tsp USING ({kq}){pjoin}"
+  )
+  out <- dplyr::tbl(con, dplyr::sql(sql))
+  if (lazy_in) {
+    return(.rb_hold(out))
+  }
+  out <- dplyr::collect(out)
+  .rb_unregister(con)
+  .rb_as_given(out, given, ".rb_rid")
+}
+
+#' Add a gear to trips from ranked witnesses
+#'
+#' A step-1 reconciliation of the fishing-activity flow, as [rb_add_trip_time()] is for the departure. Several
+#' sources witness a trip's gear: the logbook declares it, a landing records it, the pings carry it (as `dansk`'s
+#' fishing pings do). Each witness gives the gear that holds most of its weight for the trip: the most of its rows
+#' (pings, hauls), or of their `weight` (a ping's hours, a haul's kilograms); a tie goes to the gear that sorts
+#' first. Each trip takes the gear of the best-ranked witness that holds one, with the share of that witness's weight
+#' the gear holds. Every trip falls in one outcome: no witness, one witness, every witness gives the same gear, or at
+#' least one gives another.
+#'
+#' A row with no gear is no vote, so a trip whose pings carry a gear on the fishing pings only is judged by those. A
+#' gear predicted from the track is not made here; one made elsewhere is a witness like any other.
+#'
+#' @param trips A data frame or lazy DuckDB table of trips with their key columns (`keys`): voyages from
+#'   [rb_create_voyages()] (`keys = "voyage_key"`), logbook trips, or another unit, such as vessels (`keys = "vid"`,
+#'   with their trips as the witnesses).
+#' @param witnesses A data frame or lazy DuckDB table, one row per vote: `keys`, `witness`, `gear` and optionally
+#'   `weight` (non-negative; a missing weight counts 0). Pings from [rb_add_voyages()] are a witness as they are,
+#'   with a column `witness` added.
+#' @param keys The columns that identify a trip (e.g. `"voyage_key"`, or `c(".tid", "schema")`).
+#' @param rank The witnesses' names, best first. A witness that is not in `rank` is an error.
+#' @param basis The basis of each witness's gear, named by witness (e.g. `c(logbook = "recorded", pings =
+#'   "derived")`). A witness not named gives `NA`; a trip with no witness gets `"none"`.
+#' @param name The name of the gear added (default `"gear"`) and the stem of the other columns.
+#'
+#' @return `trips` with `name` (the gear, of the type of the witnesses' `gear`), `_from` (the witness it came from),
+#'   `_basis`, `_share` (the share of that witness's weight for the trip that the gear holds: 1 where all its votes
+#'   give it), `_n` (the witnesses that hold a gear for the trip) and `_outcome` (`"none"`, `"one"`, `"agree"`,
+#'   `"differ"`). In the construct of `trips`, its rows in their order: a lazy table for lazy `trips`, collected for
+#'   `trips` in memory whatever `witnesses` is.
+#' @family trip
+#' @export
+#' @examples
+#' trips <- data.frame(tid = 1:3)
+#' w <- data.frame(
+#'   tid = c(1, 1, 1, 1, 2, 2),
+#'   witness = c("pings", "pings", "pings", "logbook", "pings", "pings"),
+#'   gear = c("OTB", "OTB", "GNS", "OTB", "GNS", NA)
+#' )
+#' rb_add_trip_gear(
+#'   trips, w, keys = "tid", rank = c("logbook", "pings"),
+#'   basis = c(logbook = "recorded", pings = "derived")
+#' )
+rb_add_trip_gear <- function(
+  trips,
+  witnesses,
+  keys,
+  rank,
+  basis = NULL,
+  name = "gear"
+) {
+  .rb_check_input(trips, "rb_add_trip_gear", also = stats::setNames(keys, keys))
+  .rb_need_cols(witnesses, "witnesses", c(keys, "witness", "gear"))
+  if (anyDuplicated(rank) || !length(rank)) {
+    rlang::abort("`rank` must name each witness once, best first.")
+  }
+  added <- c(
+    name,
+    paste0(name, c("_from", "_basis", "_share", "_n", "_outcome"))
+  )
+  have <- if (inherits(trips, "tbl_lazy")) colnames(trips) else names(trips)
+  if (length(intersect(added, have))) {
+    rlang::abort(c(
+      "`trips` already has the columns this step adds.",
+      x = paste0("`", intersect(added, have), "`", collapse = ", "),
+      i = "Pass the trips' keys only, or choose another `name`."
+    ))
+  }
+  # the trips' construct comes back: lazy trips give a lazy result, trips in memory a collected one
+  lazy_in <- inherits(trips, "tbl_lazy")
+  con <- .rb_con_for(trips, witnesses)
+  .rb_scope()
+  given <- trips
+  if (!lazy_in) {
+    trips <- .rb_with_rid(trips)
+  }
+  tr <- .rb_as_lazy(trips, con)
+  w <- .rb_as_lazy(witnesses, con)
+  seen <- dplyr::collect(dplyr::distinct(w, witness))$witness
+  if (length(setdiff(seen, rank))) {
+    rlang::abort(c(
+      "Every witness must be ranked.",
+      x = sprintf(
+        "Not in `rank`: %s.",
+        paste0("`", setdiff(seen, rank), "`", collapse = ", ")
+      )
+    ))
+  }
+  lit <- function(x) paste0("'", gsub("'", "''", x), "'")
+  rk <- sprintf(
+    "CASE witness %s END",
+    paste(
+      sprintf("WHEN %s THEN %d", lit(rank), seq_along(rank)),
+      collapse = " "
+    )
+  )
+  bs <- if (length(basis)) {
+    sprintf(
+      "CASE witness %s END",
+      paste(
+        sprintf("WHEN %s THEN %s", lit(names(basis)), lit(basis)),
+        collapse = " "
+      )
+    )
+  } else {
+    "NULL::VARCHAR"
+  }
+  q <- function(x) sprintf('"%s"', x)
+  kq <- paste(q(keys), collapse = ", ")
+  wcols <- if (inherits(witnesses, "tbl_lazy")) {
+    colnames(witnesses)
+  } else {
+    names(witnesses)
+  }
+  wt <- if ("weight" %in% wcols) {
+    "coalesce(CAST(weight AS DOUBLE), 0)"
+  } else {
+    "1.0"
+  }
+  w_sql <- .rb_sql(w)
+  tr_sql <- .rb_sql(tr)
+  n_g <- q(name)
+  n_from <- q(paste0(name, "_from"))
+  n_basis <- q(paste0(name, "_basis"))
+  n_share <- q(paste0(name, "_share"))
+  n_n <- q(paste0(name, "_n"))
+  n_outcome <- q(paste0(name, "_outcome"))
+  # each witness's gear (wg: the most weight, then the gear that sorts first), then the best-ranked witness's
+  # (ch, c); the weight over the witness's gears is summed before the gear is chosen
+  sql <- .rb_fill(
+    "
+WITH w AS (SELECT {kq}, witness, gear AS rb_g, {wt} AS rb_w, {rk} AS rb_rank, {bs} AS rb_basis
+           FROM ({w_sql}) WHERE gear IS NOT NULL),
+g AS (SELECT {kq}, witness, rb_g, any_value(rb_rank) AS rb_rank, any_value(rb_basis) AS rb_basis, sum(rb_w) AS rb_w
+      FROM w GROUP BY ALL),
+wg AS (SELECT *, sum(rb_w) OVER (PARTITION BY {kq}, witness) AS rb_tot FROM g
+       QUALIFY row_number() OVER (PARTITION BY {kq}, witness ORDER BY rb_w DESC, rb_g) = 1),
+ch AS (SELECT {kq}, arg_min(witness, rb_rank) AS rb_from, count(*) AS rb_n, count(DISTINCT rb_g) AS rb_k
+       FROM wg GROUP BY {kq}),
+c AS (SELECT ch.*, wg.rb_g, wg.rb_basis, wg.rb_w / nullif(wg.rb_tot, 0) AS rb_share
+      FROM ch JOIN wg USING ({kq}) WHERE wg.witness = ch.rb_from)
+SELECT t.*,
+       c.rb_g AS {n_g}, c.rb_from AS {n_from},
+       CASE WHEN c.rb_g IS NULL THEN 'none' ELSE c.rb_basis END AS {n_basis},
+       c.rb_share AS {n_share},
+       coalesce(c.rb_n, 0) AS {n_n},
+       CASE WHEN c.rb_g IS NULL THEN 'none' WHEN c.rb_n = 1 THEN 'one' WHEN c.rb_k = 1 THEN 'agree'
+            ELSE 'differ' END AS {n_outcome}
+FROM ({tr_sql}) t LEFT JOIN c USING ({kq})"
   )
   out <- dplyr::tbl(con, dplyr::sql(sql))
   if (lazy_in) {

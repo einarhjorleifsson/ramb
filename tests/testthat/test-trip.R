@@ -1038,7 +1038,17 @@ test_that("method cnr checks its input and settings", {
   expect_equal(nrow(v), 0)
   expect_named(
     v,
-    c("vid", "year", "voyage_id", "T1", "T2", "port_from", "port_to", "n_pings")
+    c(
+      "vid",
+      "year",
+      "voyage_id",
+      "voyage_key",
+      "T1",
+      "T2",
+      "port_from",
+      "port_to",
+      "n_pings"
+    )
   )
 })
 
@@ -1124,6 +1134,7 @@ test_that("method iapesca: parquet read lazily gives the data frame's voyages", 
       "MMSI",
       "year",
       "voyage_id",
+      "voyage_key",
       "T1",
       "T2",
       "port_from",
@@ -1460,4 +1471,300 @@ test_that("rb_add_trip_time(): a witness that knows only the day gives way to a 
   expect_equal(r$T2_outcome, c("agree", "one", "differ"))
   expect_equal(r$T2_spread_s, c(0, 0, 86400))
   expect_equal(r$pid2_from, c("logbook", "logbook", "logbook"))
+})
+
+# The voyage key (2026.11.18, asked for by ogis's track viewer): one value per voyage across vessels and years.
+# Two vessels with an MMSI for an id, each with one voyage in 2023 and one in 2024: voyage_id 1 four times.
+key_pings <- local({
+  one <- function(vid, day) {
+    data.frame(
+      vid = vid,
+      time = as.POSIXct(day, tz = "UTC") + (0:11) * 600,
+      lon = 0,
+      lat = 0,
+      port_id = c("A", "A", rep(NA, 8), "A", "A")
+    )
+  }
+  rbind(
+    one(251000001, "2023-06-01"),
+    one(251000001, "2024-06-01"),
+    one(251000002, "2023-06-01"),
+    one(251000002, "2024-06-01")
+  )
+})
+
+test_that("voyage_key names each voyage across vessels and years, whatever the vessel id's type", {
+  v <- rb_create_voyages(key_pings, method = "runs")
+  expect_equal(v$voyage_id, c(1, 1, 1, 1))
+  keys <- c(
+    "251000001:2023:1",
+    "251000001:2024:1",
+    "251000002:2023:1",
+    "251000002:2024:1"
+  )
+  expect_equal(v$voyage_key, keys)
+  expect_equal(names(v)[3:4], c("voyage_id", "voyage_key"))
+  # a double id is written as its integer is, in R (data frames) and in SQL (lazy tables) alike
+  for (f in list(as.integer, as.character, as.factor)) {
+    p <- key_pings
+    p$vid <- f(p$vid)
+    expect_equal(rb_create_voyages(p, method = "runs")$voyage_key, keys)
+    l <- dplyr::collect(rb_create_voyages(as_lazy(p), method = "runs"))
+    expect_equal(sort(l$voyage_key), keys)
+  }
+  l <- dplyr::collect(rb_create_voyages(as_lazy(key_pings), method = "runs"))
+  expect_equal(sort(l$voyage_key), keys)
+  # numbered over the vessel's whole series: no year in the key
+  v2 <- rb_create_voyages(key_pings, method = "runs", by_year = FALSE)
+  expect_equal(
+    v2$voyage_key,
+    c("251000001:1", "251000001:2", "251000002:1", "251000002:2")
+  )
+  # a part missing: no key
+  expect_equal(
+    ramb:::.rb_with_voyage_key(data.frame(
+      vid = c("a", NA),
+      voyage_id = 1:2
+    ))$voyage_key,
+    c("a:1", NA)
+  )
+})
+
+test_that("voyage_key on the pings and the links is the voyages'; voyages without one get it made", {
+  v <- rb_create_voyages(key_pings, method = "runs")
+  a <- rb_add_voyages(key_pings, v)
+  at <- paste(a$vid, format(a$time, "%Y"), a$voyage_id)
+  expect_equal(
+    a$voyage_key,
+    v$voyage_key[match(at, paste(v$vid, v$year, v$voyage_id))]
+  )
+  expect_equal(sum(!is.na(a$voyage_key)), 4 * 8)
+  expect_equal(
+    names(a)[names(a) %in% c("voyage_id", "voyage_key", "trip_id")],
+    c("voyage_id", "voyage_key", "trip_id")
+  )
+  # voyages made before the key: made on the voyages in SQL, as rb_create_voyages() makes it in R
+  a0 <- rb_add_voyages(key_pings, v[names(v) != "voyage_key"])
+  expect_equal(a0$voyage_key, a$voyage_key)
+  al <- dplyr::collect(rb_add_voyages(as_lazy(key_pings), as_lazy(v)))
+  expect_setequal(al$voyage_key, a$voyage_key)
+  trips <- data.frame(
+    tid = 1:2,
+    vid = c(251000001, 251000002),
+    T1 = as.POSIXct("2024-06-01 00:30", tz = "UTC"),
+    T2 = as.POSIXct("2024-06-01 01:00", tz = "UTC")
+  )
+  lk <- rb_link_trip_voyages(trips, v, keys = "tid")
+  expect_equal(lk$voyage_key, c("251000001:2024:1", "251000002:2024:1"))
+  # on dansk, by jepol: voyage_id 1 is many vessels' first voyage, voyage_key one voyage's
+  vd <- rb_create_voyages(tagged, method = "jepol")
+  expect_gt(sum(vd$voyage_id == 1), 1)
+  expect_false(anyDuplicated(vd$voyage_key) > 0)
+  expect_equal(vd$voyage_key, paste(vd$vid, vd$year, vd$voyage_id, sep = ":"))
+})
+
+test_that("a vessel column named otherwise is read in the port calls and voyages too (2026.11.18)", {
+  # until 2026.11.18 the joins read `vid` in the tables beside the pings, and `vid = boat` failed in the SQL binder
+  p <- dplyr::rename(key_pings, boat = vid)
+  v <- rb_create_voyages(key_pings, method = "runs")
+  vb <- rb_create_voyages(p, method = "runs", vid = boat)
+  expect_equal(names(vb)[1], "boat")
+  a <- rb_add_voyages(key_pings, v)
+  ab <- rb_add_voyages(p, vb, vid = boat)
+  expect_equal(ab$voyage_key, a$voyage_key)
+  expect_equal(names(ab)[1], "boat")
+  # voyages made under `vid` serve pings named otherwise; lazy alike
+  expect_equal(rb_add_voyages(p, v, vid = boat)$voyage_key, a$voyage_key)
+  abl <- dplyr::collect(rb_add_voyages(as_lazy(p), as_lazy(vb), vid = boat))
+  expect_setequal(abl$voyage_key, a$voyage_key)
+  # port calls: the dwell method and the pings' port call
+  t0 <- as.POSIXct("2024-06-01", tz = "UTC")
+  calls <- data.frame(
+    boat = 7L,
+    port_id = "A",
+    T_in = t0 + c(-3600, 3 * 3600),
+    T_out = t0 + c(0, 4 * 3600)
+  )
+  pk <- data.frame(boat = 7L, time = t0 + seq(600, 3 * 3600 - 600, by = 600))
+  vd <- rb_create_voyages(pk, calls, min_pings = 1, vid = boat)
+  expect_equal(vd$voyage_key, "7:2024:1")
+  ad <- rb_add_voyages(pk, vd, port_calls = calls, vid = boat)
+  expect_true(all(ad$voyage_key == "7:2024:1"))
+  trips <- data.frame(tid = 1, boat = 7L, T1 = t0 + 3600, T2 = t0 + 7200)
+  lk <- rb_link_trip_voyages(trips, vd, keys = "tid", vid = boat)
+  expect_equal(lk$voyage_key, "7:2024:1")
+  expect_equal(names(lk)[2], "boat")
+})
+
+# rb_add_trip_gear(): the gear of a trip from ranked witnesses
+gear_w <- data.frame(
+  tid = c(1, 1, 1, 1, 2, 2, 2, 4, 4, 5, 5),
+  witness = c(
+    "pings",
+    "pings",
+    "pings",
+    "logbook",
+    "pings",
+    "pings",
+    "logbook",
+    "pings",
+    "logbook",
+    "pings",
+    "pings"
+  ),
+  gear = c(
+    "OTB",
+    "OTB",
+    "GNS",
+    "OTB",
+    "GNS",
+    "GTR",
+    "OTB",
+    NA,
+    "GNS",
+    "GTR",
+    "GNS"
+  )
+)
+
+test_that("rb_add_trip_gear() takes the best-ranked witness's most usual gear, and counts every trip", {
+  # the trips out of order: they come back in theirs
+  trips <- data.frame(tid = c(3, 1, 2, 4, 5))
+  bs <- c(logbook = "recorded", pings = "derived")
+  r <- rb_add_trip_gear(
+    trips,
+    gear_w,
+    keys = "tid",
+    rank = c("logbook", "pings"),
+    basis = bs
+  )
+  expect_equal(r$tid, trips$tid)
+  expect_equal(
+    names(r),
+    c(
+      "tid",
+      "gear",
+      "gear_from",
+      "gear_basis",
+      "gear_share",
+      "gear_n",
+      "gear_outcome"
+    )
+  )
+  # 3: no witness; 1: both give OTB; 2: the pings tie, GNS before GTR, and differ from the logbook; 4: the pings'
+  # one row has no gear, no vote; 5: the pings alone, tied
+  expect_equal(r$gear, c(NA, "OTB", "OTB", "GNS", "GNS"))
+  expect_equal(r$gear_from, c(NA, "logbook", "logbook", "logbook", "pings"))
+  expect_equal(
+    r$gear_basis,
+    c("none", "recorded", "recorded", "recorded", "derived")
+  )
+  expect_equal(r$gear_share, c(NA, 1, 1, 1, 0.5))
+  expect_equal(r$gear_n, c(0, 2, 2, 1, 1))
+  expect_equal(r$gear_outcome, c("none", "agree", "differ", "one", "one"))
+  # the pings first; weights; another name
+  w <- gear_w
+  w$weight <- c(1, 1, 5, 1, 1, 1, 1, 1, 1, 3, NA)
+  r2 <- rb_add_trip_gear(
+    trips,
+    w,
+    keys = "tid",
+    rank = c("pings", "logbook"),
+    name = "trip_gear"
+  )
+  expect_equal(r2$trip_gear, c(NA, "GNS", "GNS", "GNS", "GTR"))
+  expect_equal(r2$trip_gear_share, c(NA, 5 / 7, 0.5, 1, 1))
+  expect_equal(
+    r2$trip_gear_outcome,
+    c("none", "differ", "differ", "one", "one")
+  )
+  expect_equal(r2$trip_gear_basis, c("none", NA, NA, NA, NA))
+})
+
+test_that("rb_add_trip_gear() gives the same on lazy tables, and refuses an unranked witness or a taken name", {
+  trips <- data.frame(tid = 1:5)
+  rk <- c("logbook", "pings")
+  d <- rb_add_trip_gear(trips, gear_w, keys = "tid", rank = rk)
+  l <- rb_add_trip_gear(
+    as_lazy(trips),
+    as_lazy(gear_w),
+    keys = "tid",
+    rank = rk
+  )
+  expect_s3_class(l, "tbl_lazy")
+  l <- as.data.frame(dplyr::collect(l))
+  expect_equal(l[order(l$tid), names(d)], d, ignore_attr = TRUE)
+  # trips in memory come back collected whatever the witnesses are
+  expect_equal(
+    rb_add_trip_gear(trips, as_lazy(gear_w), keys = "tid", rank = rk),
+    d
+  )
+  expect_error(
+    rb_add_trip_gear(trips, gear_w, keys = "tid", rank = "pings"),
+    "logbook"
+  )
+  expect_error(
+    rb_add_trip_gear(
+      transform(trips, gear = "OTB"),
+      gear_w,
+      keys = "tid",
+      rank = rk
+    ),
+    "already has"
+  )
+  expect_error(
+    rb_add_trip_gear(
+      trips,
+      gear_w[, c("tid", "witness")],
+      keys = "tid",
+      rank = rk
+    ),
+    "gear"
+  )
+  expect_error(
+    rb_add_trip_gear(data.frame(trip = 1), gear_w, keys = "tid", rank = rk),
+    "must have a column"
+  )
+})
+
+test_that("rb_add_trip_gear() on dansk: each voyage takes its pings' most usual gear, and each vessel its voyages'", {
+  p <- tagged
+  p$gear <- dansk$gear
+  v <- rb_create_voyages(p, method = "jepol")
+  pv <- rb_add_voyages(p, v)
+  g <- rb_add_trip_gear(
+    v,
+    dplyr::mutate(pv, witness = "pings"),
+    keys = "voyage_key",
+    rank = "pings",
+    basis = c(pings = "derived")
+  )
+  usual <- function(x) {
+    x <- x[!is.na(x)]
+    if (length(x)) names(which.max(table(x))) else NA_character_
+  }
+  by_hand <- tapply(pv$gear, pv$voyage_key, usual)
+  expect_equal(g$gear, as.vector(by_hand[g$voyage_key]))
+  expect_gt(sum(!is.na(g$gear)), 0)
+  expect_setequal(unique(g$gear_basis), c("derived", "none"))
+  # lazy pings and voyages
+  gl <- dplyr::collect(rb_add_trip_gear(
+    as_lazy(v),
+    dplyr::mutate(as_lazy(pv), witness = "pings"),
+    keys = "voyage_key",
+    rank = "pings",
+    basis = c(pings = "derived")
+  ))
+  expect_equal(gl[order(gl$vid, gl$T1), ], g, ignore_attr = TRUE)
+  # a vessel's gear: its voyages are the votes
+  vg <- rb_add_trip_gear(
+    data.frame(vid = sort(unique(p$vid))),
+    dplyr::transmute(g, vid, witness = "voyages", gear),
+    keys = "vid",
+    rank = "voyages"
+  )
+  expect_equal(
+    vg$gear,
+    as.vector(tapply(g$gear, g$vid, usual)[vg$vid])
+  )
 })

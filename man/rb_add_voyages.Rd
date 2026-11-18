@@ -22,22 +22,30 @@ rb_add_voyages(
 
 \item{by_year}{As in \code{\link[=rb_create_voyages]{rb_create_voyages()}}: voyages are numbered per vessel and year.}
 
-\item{vid, time}{The ping columns, if named otherwise.}
+\item{vid, time}{The ping columns, if named otherwise. \code{voyages} and \code{port_calls} hold the vessel under the pings'
+name for it, as \code{\link[=rb_create_voyages]{rb_create_voyages()}} and \code{\link[=rb_create_port_calls]{rb_create_port_calls()}} give them back, or under \code{vid}.}
 }
 \value{
 \code{pings} with \code{port_call_port_id} and \code{port_call_id} (with \code{port_calls}; the key where the port calls
-carry one), \code{voyage_id}, \code{trip_id}, \code{trip_basis}: the same type, the same rows.
+carry one), \code{voyage_id}, \code{voyage_key}, \code{trip_id}, \code{trip_basis}: the same type, the same rows.
 }
 \description{
-Step 1 of the fishing-activity flow. Each ping gets the voyage it lies in (\code{voyage_id}, from
+Step 1 of the fishing-activity flow. Each ping gets the voyage it lies in (\code{voyage_id} and \code{voyage_key}, from
 \code{\link[=rb_create_voyages]{rb_create_voyages()}}) and, with \code{port_calls}, the port of the port call it lies in (\code{port_call_port_id}) and
 the port call's key (\code{port_call_id}, where the port calls carry one). \code{trip_id} is
 the voyage and \code{trip_basis} says where it came from: \code{"reconstructed"} (the track) or \code{"none"}. Declared
 trips (logbook) and landings as sources, and their reconciliation with the voyages, are planned for a
 later release. No ping is dropped.
 }
+\details{
+\code{voyage_id} and \code{trip_id} number a vessel's voyages (with \code{by_year}, per year), so the pings of twelve vessels'
+first voyages share \code{voyage_id} 1; \code{voyage_key} is one value per voyage across vessels and years, for grouping
+or choosing the pings of a voyage by one column. Voyages without a \code{voyage_key} (made before ramb 2026.11.18) get
+it here, as \code{\link[=rb_create_voyages]{rb_create_voyages()}} makes it.
+}
 \seealso{
 Other trip:
+\code{\link[=rb_add_trip_gear]{rb_add_trip_gear()}},
 \code{\link[=rb_add_trip_time]{rb_add_trip_time()}},
 \code{\link[=rb_create_port_calls]{rb_create_port_calls()}},
 \code{\link[=rb_create_voyages]{rb_create_voyages()}},

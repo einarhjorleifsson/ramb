@@ -77,6 +77,8 @@ utils::globalVariables(
     "visir",
     "vit",
     "voyage_id",
+    "voyage_key",
+    "witness",
     "x",
     "y",
     "dt",
