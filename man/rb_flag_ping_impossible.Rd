@@ -199,7 +199,9 @@ Other flag pings:
 \code{\link[=rb_flag_ping_clock_jump]{rb_flag_ping_clock_jump()}},
 \code{\link[=rb_flag_ping_duplicate]{rb_flag_ping_duplicate()}},
 \code{\link[=rb_flag_ping_invalid]{rb_flag_ping_invalid()}},
+\code{\link[=rb_flag_ping_land]{rb_flag_ping_land()}},
 \code{\link[=rb_flag_ping_port]{rb_flag_ping_port()}},
+\code{\link[=rb_flag_ping_repeat]{rb_flag_ping_repeat()}},
 \code{\link[=rb_flag_ping_time]{rb_flag_ping_time()}}
 }
 \concept{flag pings}

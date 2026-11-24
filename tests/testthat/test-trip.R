@@ -1244,21 +1244,45 @@ test_that("method iapesca checks its input and settings", {
 })
 
 # rb_create_port_calls() for the methods other than "dwell": the time in port between two of the method's
-# voyages (fishycode plan 032). The expected port calls are built here in R from the voyages, independently of
-# the function's SQL.
-calls_between <- function(v, vid = "vid") {
+# voyages (fishycode plan 032), and since 2026.11.24 a vessel's opening and closing stays, each port call spanning its
+# own pings. The expected port calls are built here in R from the voyages and the pings, independently of the
+# function's SQL.
+calls_between <- function(v, p, vid = "vid", time = "time") {
+  v <- as.data.frame(v)
   v <- v[order(v[[vid]], v$T1, v$T2), ]
-  nxt <- function(x) {
-    stats::ave(seq_along(x), v[[vid]], FUN = function(i) c(i[-1], NA))
+  out <- list()
+  for (g in unique(v[[vid]])) {
+    vi <- v[v[[vid]] == g, ]
+    pt <- sort(p[[time]][p[[vid]] == g])
+    n <- nrow(vi)
+    cand <- rbind(
+      data.frame(
+        T_in0 = vi$T2[-n],
+        T_out0 = vi$T1[-1],
+        port_id = dplyr::coalesce(vi$port_to[-n], vi$port_from[-1]),
+        edge = rep(NA_character_, n - 1)
+      ),
+      data.frame(T_in0 = pt[1], T_out0 = vi$T1[1], port_id = vi$port_from[1], edge = "start"),
+      data.frame(T_in0 = vi$T2[n], T_out0 = pt[length(pt)], port_id = vi$port_to[n], edge = "end")
+    )
+    cand <- cand[is.na(cand$edge) | cand$T_in0 < cand$T_out0, ]
+    for (k in seq_len(nrow(cand))) {
+      e <- cand$edge[k]
+      lo <- if (identical(e, "start")) pt >= cand$T_in0[k] else pt > cand$T_in0[k]
+      hi <- if (identical(e, "end")) pt <= cand$T_out0[k] else pt < cand$T_out0[k]
+      own <- pt[lo & hi]
+      if (!length(own) || is.na(cand$port_id[k])) next
+      out[[length(out) + 1]] <- data.frame(
+        vid = g,
+        T_in = min(own),
+        T_out = max(own),
+        port_id = cand$port_id[k],
+        edge = e
+      )
+    }
   }
-  k <- nxt(v$T1)
-  d <- data.frame(
-    vid = v[[vid]],
-    T_in = v$T2,
-    T_out = v$T1[k],
-    port_id = dplyr::coalesce(v$port_to, v$port_from[k])
-  )
-  d <- d[!is.na(d$T_out) & !is.na(d$port_id), ]
+  d <- do.call(rbind, out)
+  d <- d[order(d$vid, d$T_in, d$T_out, d$port_id), ]
   d$port_call_id <- as.numeric(stats::ave(
     seq_len(nrow(d)),
     d$vid,
@@ -1277,12 +1301,13 @@ test_that("port calls of runs and jepol lie between the method's voyages, a spli
       pc$rule == m & pc$evidence == m & pc$basis == "reconstructed"
     ))
     expect_equal(pc$year, as.numeric(format(pc$T_in, "%Y")))
-    want <- calls_between(as.data.frame(v))
+    want <- calls_between(v, as.data.frame(tagged))
     got <- as.data.frame(pc)[, c(
       "vid",
       "T_in",
       "T_out",
       "port_id",
+      "edge",
       "port_call_id"
     )]
     rownames(got) <- NULL
@@ -1297,10 +1322,8 @@ test_that("port calls of runs and jepol lie between the method's voyages, a spli
     max_dur_h = 24
   )
   gaps <- nrow(v) - length(unique(v$vid))
-  expect_lt(
-    nrow(rb_create_port_calls(tagged, method = "jepol", max_dur_h = 24)),
-    gaps
-  )
+  pj <- rb_create_port_calls(tagged, method = "jepol", max_dur_h = 24)
+  expect_lt(sum(is.na(pj$edge)), gaps)
 })
 
 test_that("port calls of runs: a lazy table gives the data frame's, and dwell refuses the other methods' arguments", {
@@ -1350,12 +1373,13 @@ test_that("port calls of iapesca lie between its voyages, columns renamed alike"
   )
   expect_true("MMSI" %in% names(pc))
   expect_gt(nrow(pc), 0)
-  want <- calls_between(as.data.frame(v), vid = "MMSI")
+  want <- calls_between(v, as.data.frame(d$p), vid = "MMSI", time = "datetime")
   got <- data.frame(
     vid = pc$MMSI,
     T_in = pc$T_in,
     T_out = pc$T_out,
     port_id = pc$port_id,
+    edge = pc$edge,
     port_call_id = pc$port_call_id
   )
   expect_equal(got, want[, names(got)], ignore_attr = TRUE)
@@ -1767,4 +1791,30 @@ test_that("rb_add_trip_gear() on dansk: each voyage takes its pings' most usual 
     vg$gear,
     as.vector(tapply(g$gear, g$vid, usual)[vg$vid])
   )
+})
+
+test_that("port calls of runs: the opening and closing stays are port calls, and each spans its own pings", {
+  # a minute apart: in port 1 (3 pings), at sea (3), in port 1 (2), at sea (2), in port 2 (3)
+  t0 <- as.POSIXct("2024-03-01", tz = "UTC")
+  p <- data.frame(
+    vid = 1L,
+    time = t0 + 60 * 0:12,
+    port_id = c(1, 1, 1, NA, NA, NA, 1, 1, NA, NA, 2, 2, 2)
+  )
+  pc <- rb_create_port_calls(p, method = "runs")
+  expect_equal(pc$port_id, c(1, 1, 2))
+  expect_equal(pc$edge, c("start", NA, "end"))
+  expect_equal(pc$T_in, t0 + 60 * c(0, 6, 10))
+  expect_equal(pc$T_out, t0 + 60 * c(2, 7, 12))
+  # no ping lies in both a voyage and a port call
+  v <- rb_create_voyages(p, method = "runs", by_year = FALSE)
+  inv <- vapply(p$time, function(t) any(t >= v$T1 & t <= v$T2), TRUE)
+  inc <- vapply(p$time, function(t) any(t >= pc$T_in & t <= pc$T_out), TRUE)
+  expect_false(any(inv & inc))
+  expect_true(all(inv | inc))
+  # a vessel that begins and ends at sea has no edge call; a lazy table gives the same
+  q <- p[4:10, ]
+  expect_equal(rb_create_port_calls(q, method = "runs")$edge, NA_character_)
+  b <- dplyr::collect(rb_create_port_calls(as_lazy(p), method = "runs"))
+  expect_equal(as.data.frame(b), as.data.frame(pc), ignore_attr = TRUE)
 })

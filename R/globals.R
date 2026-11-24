@@ -1,6 +1,11 @@
 utils::globalVariables(
   c(
     ".MID",
+    ".back",
+    ".key",
+    ".on",
+    ".row",
+    ".still",
     ".d1",
     ".d2",
     ".d_1",

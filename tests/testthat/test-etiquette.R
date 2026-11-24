@@ -704,6 +704,42 @@ etiquette_cases <- local({
       note = "one feed: a stretch sent again a day later (repeats, labelled) and a report sent twice 1 s apart."
     ),
     list(
+      fn = "rb_flag_ping_repeat",
+      main = "x",
+      args = function() {
+        x <- data.frame(
+          vid = 1L,
+          time = utc("2024-01-01") + 60 * c(0:4, 60:64),
+          lon = -20 + 0.01 * c(1:5, 1:5),
+          lat = 64
+        )
+        list(x = add_rid(tibble::as_tibble(x)), cols = quote(c(lon, lat)))
+      },
+      shape = "same",
+      lazy = FALSE,
+      sf = TRUE,
+      note = "five minutes written again an hour later; data frames only (a lazy table is refused: collect it first)."
+    ),
+    list(
+      fn = "rb_flag_ping_land",
+      main = "x",
+      args = function() {
+        sq <- function(x0, y0, x1, y1) {
+          sf::st_polygon(list(rbind(c(x0, y0), c(x1, y0), c(x1, y1), c(x0, y1), c(x0, y0))))
+        }
+        x <- data.frame(vid = 1L, lon = c(13.45, 13.5005, 13.55, 13.45), lat = 43.65)
+        list(
+          x = add_rid(tibble::as_tibble(x)),
+          land = sf::st_sfc(sq(13.50, 43.60, 13.60, 43.70), crs = 4326),
+          ports = sf::st_sfc(sq(13.495, 43.645, 13.505, 43.655), crs = 4326)
+        )
+      },
+      shape = "same",
+      lazy = FALSE,
+      sf = TRUE,
+      note = "at sea, in a port on land, inland, and a repeated position; s2 switched off and set back; data frames only."
+    ),
+    list(
       fn = "rb_flag_ping_time",
       main = "x",
       args = function() list(x = fresh(clocks), limits = clock_limits, stream = quote(stream)),

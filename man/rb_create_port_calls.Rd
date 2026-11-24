@@ -86,8 +86,10 @@ vessel's own (above).}
 One row per port call: \code{vid}, \code{year} (of \code{T_in}; a port call is not cut at New Year), \code{port_call_id}
 (numbered per vessel by \code{T_in}, so a ping in a port call over New Year finds it by \code{vid} and \code{port_call_id}
 alone), \code{port_id}, \code{T_in}, \code{T_out}, \code{dur_h}, \code{rule}, \code{evidence}, \code{T_in_ping}, \code{T_out_ping}, \code{T_in_ev}, \code{T_out_ev},
-\code{basis} (\code{"reconstructed"}). For the methods other than \code{"dwell"}, \code{rule} and \code{evidence} are the method and
-the event times are NA. A data frame for data frame input, a lazy table for lazy input.
+\code{basis} (\code{"reconstructed"}). For the methods other than \code{"dwell"}, \code{rule} and \code{evidence} are the method,
+the event times are NA, and \code{edge} is \code{"start"} or \code{"end"} for a port call at the edge of a vessel's record (its
+outer end is the vessel's first or last ping), NA for one between two voyages. A data frame for data frame input,
+a lazy table for lazy input.
 }
 \description{
 A step-1 builder of the fishing-activity flow: the port calls, the times a vessel spends in port. Port calls
@@ -102,7 +104,15 @@ with \code{method = "dwell"} cuts the track at these port calls.
 method (\code{\link[=rb_create_voyages]{rb_create_voyages()}}, whose arguments for these methods go in \code{...}), from the end of one voyage
 to the start of the next, at the port the first ended in, else the port the second began from. Where
 neither voyage reaches a port (a long voyage split, or a silence at sea), there is no port call between
-them, nor before a vessel's first voyage or after its last.
+them. A vessel whose record begins or ends in port has a port call there too: from its first ping to its first
+voyage, where that voyage comes from a port, and from its last voyage to its last ping, where that voyage ends in
+one (\code{edge} says which). A port call spans its own pings, from the first after the voyage before it to the last
+before the voyage after it, so no ping lies in both a voyage and a port call; a silence between a voyage and its
+port call lies in neither, and a port call with no ping of its own between two voyages is none. Until ramb
+2026.11.24 the port call ran from the voyage before's last ping to the voyage after's first, so those two pings at
+sea fell in it too, and a vessel's opening and closing stays in port were in no port call (found on a case study
+with a ping a minute, 2026-11-24: every departure and return lay two pings from the harbour instead of one, and
+the records in port before a vessel's first port call or after its last, 12,787, in none).
 }
 
 The rules of \code{"dwell"}:

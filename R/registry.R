@@ -160,6 +160,25 @@
     c("ping_flag", "ping_flag_basis"),
     after = "rb_flag_ping_invalid"
   ),
+  # step 0: a stretch written twice, read from the pings as the device wrote them (2026-11-24)
+  .rb_step(
+    "rb_flag_ping_repeat",
+    "ping",
+    "step",
+    "x",
+    c("vid", "time"),
+    "ping_repeat_shift_s"
+  ),
+  # step 0: the pings a land layer puts on land, a label and a test, never a filter (2026-11-24)
+  .rb_step(
+    "rb_flag_ping_land",
+    "ping",
+    "step",
+    "x",
+    c("lon", "lat"),
+    c("ping_land", "ping_land_port", "ping_land_m"),
+    after = "rb_flag_ping_invalid"
+  ),
   # scoring a flagger on a planted set (fishycode plan 065): each ping's outcome under a rule
   .rb_step(
     "rb_add_ping_outcome",

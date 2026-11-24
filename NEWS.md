@@ -1,3 +1,28 @@
+# ramb 2026.11.24
+
+Three pieces written beside a case study with a ping a minute (2026-11-22 to 24) and moved into ramb at the
+maintainer's word: "I would actually move codes that will anyhow be part of ramb to ramb, now".
+
+- `rb_flag_ping_repeat()`: a ping that repeats another ping of its vessel at another time, as a device or a server
+  that writes a stretch of track a second time leaves. Each ping gets `ping_repeat_shift_s`, the seconds to the
+  nearest other ping of its vessel with the same values in `cols` (every column but the time by default), positive
+  ahead and negative behind. A run of pings with one shift is a stretch written twice. A label, not a removal: which
+  of the two is the copy is not in the values. A device lying still repeats the ping before it and is no repeat. No
+  threshold of speed, distance or time. Data frames only.
+- `rb_flag_ping_land()`: the pings a land layer puts on land (`ping_land`), whether a port polygon holds them
+  (`ping_land_port`) and how far inland they lie (`ping_land_m`). A label and a test, never a filter: removing the
+  pings on land before cutting trips loses the stays in port wherever the layer draws a harbour's berths as land, and
+  joins the trips either side; a ping thrown inland that the flags keep is a fault the flags missed, and a vessel on a
+  trailer or in a boatyard is on land for real. Data frames only; the layers in any CRS.
+- `rb_create_port_calls()` for `"runs"`, `"jepol"`, `"cnr"` and `"iapesca"`: a vessel whose record begins or ends in
+  port has a port call there (`edge`, `"start"` or `"end"`; NA between two voyages), and a port call spans its own
+  pings, from the first after the voyage before it to the last before the voyage after it. Before, it ran from the
+  voyage before's last ping to the voyage after's first, so those two pings at sea lay in it too, and the stays in
+  port before a vessel's first voyage or after its last were in no port call: on the case study every departure and
+  return lay two pings from the harbour instead of one, and 12,787 records in port lay in no port call. A silence
+  between a voyage and its port call lies in neither, and a port call with no ping of its own between two voyages is
+  none. `"dwell"` is unchanged.
+
 # ramb 2026.11.18.1
 
 - `rb_flag_ping_clock_jump()`: where a stream's clock jumps ahead by a zone's step (an hour or two by default), as a

@@ -141,7 +141,15 @@
 #'   method ([rb_create_voyages()], whose arguments for these methods go in `...`), from the end of one voyage
 #'   to the start of the next, at the port the first ended in, else the port the second began from. Where
 #'   neither voyage reaches a port (a long voyage split, or a silence at sea), there is no port call between
-#'   them, nor before a vessel's first voyage or after its last.
+#'   them. A vessel whose record begins or ends in port has a port call there too: from its first ping to its first
+#'   voyage, where that voyage comes from a port, and from its last voyage to its last ping, where that voyage ends in
+#'   one (`edge` says which). A port call spans its own pings, from the first after the voyage before it to the last
+#'   before the voyage after it, so no ping lies in both a voyage and a port call; a silence between a voyage and its
+#'   port call lies in neither, and a port call with no ping of its own between two voyages is none. Until ramb
+#'   2026.11.24 the port call ran from the voyage before's last ping to the voyage after's first, so those two pings at
+#'   sea fell in it too, and a vessel's opening and closing stays in port were in no port call (found on a case study
+#'   with a ping a minute, 2026-11-24: every departure and return lay two pings from the harbour instead of one, and
+#'   the records in port before a vessel's first port call or after its last, 12,787, in none).
 #'
 #' The rules of `"dwell"`:
 #'
@@ -226,8 +234,10 @@
 #' @return One row per port call: `vid`, `year` (of `T_in`; a port call is not cut at New Year), `port_call_id`
 #'   (numbered per vessel by `T_in`, so a ping in a port call over New Year finds it by `vid` and `port_call_id`
 #'   alone), `port_id`, `T_in`, `T_out`, `dur_h`, `rule`, `evidence`, `T_in_ping`, `T_out_ping`, `T_in_ev`, `T_out_ev`,
-#'   `basis` (`"reconstructed"`). For the methods other than `"dwell"`, `rule` and `evidence` are the method and
-#'   the event times are NA. A data frame for data frame input, a lazy table for lazy input.
+#'   `basis` (`"reconstructed"`). For the methods other than `"dwell"`, `rule` and `evidence` are the method,
+#'   the event times are NA, and `edge` is `"start"` or `"end"` for a port call at the edge of a vessel's record (its
+#'   outer end is the vessel's first or last ping), NA for one between two voyages. A data frame for data frame input,
+#'   a lazy table for lazy input.
 #' @family trip
 #' @export
 rb_create_port_calls <- function(
@@ -277,8 +287,10 @@ rb_create_port_calls <- function(
     )
     out <- .rb_calls_between(
       v,
+      pings,
       inherits(pings, "tbl_lazy"),
       rlang::as_name(rlang::enquo(vid)),
+      rlang::as_name(rlang::enquo(time)),
       method,
       window
     )
@@ -640,27 +652,49 @@ FROM st WHERE %s",
   10^d$x[b[which.min(d$y[b])]]
 }
 
-# The port calls of the methods other than "dwell": the time in port between two voyages of one vessel, from the
-# end of one to the start of the next, at the port the first ended in, else the port the second began from. The
-# voyages come uncut at New Year (by_year = FALSE), so a New Year cut at sea makes no port call; a split at sea or
-# a silence with no port at either side makes none either, since neither voyage end has a port.
-.rb_calls_between <- function(voyages, lazy_in, vid_name, method, window) {
+# The port calls of the methods other than "dwell": the time in port between two voyages of one vessel, at the port
+# the first ended in, else the port the second began from. The voyages come uncut at New Year (by_year = FALSE), so a
+# New Year cut at sea makes no port call; a split at sea or a silence with no port at either side makes none either,
+# since neither voyage end has a port. A vessel's opening and closing stays in port are port calls too (`edge`), and a
+# port call spans its own pings, strictly between the voyages (an edge call's outer end is itself a ping): until
+# 2026.11.24 it ran from the voyage before's last ping to the voyage after's first, and there were no edge calls.
+.rb_calls_between <- function(voyages, pings, lazy_in, vid_name, time_name, method, window) {
   con <- .rb_con_for(voyages)
   v <- .rb_as_lazy(voyages, con) |>
     dplyr::rename(!!!stats::setNames(rlang::syms(vid_name), "vid"))
+  p <- .rb_as_lazy(pings, con) |>
+    dplyr::rename(!!!stats::setNames(
+      rlang::syms(c(vid_name, time_name)),
+      c("vid", "time")
+    ))
   win <- .rb_window_sql(window)
   sql <- sprintf(
     "
 WITH v AS (SELECT vid, T1, T2, port_from, port_to FROM (%s)),
-w AS (SELECT vid, T2 AS T_in, lead(T1) OVER o AS T_out, coalesce(port_to, lead(port_from) OVER o) AS port_id
+w AS (SELECT vid, T2 AS T_in, lead(T1) OVER o AS T_out, coalesce(port_to, lead(port_from) OVER o) AS port_id,
+             NULL::VARCHAR AS edge
       FROM v WINDOW o AS (PARTITION BY vid ORDER BY T1, T2)),
-c AS (SELECT * FROM w WHERE T_out IS NOT NULL AND port_id IS NOT NULL AND %s)
+pe AS (SELECT vid, min(time) AS t_first, max(time) AS t_last FROM (%s) GROUP BY vid),
+e0 AS (SELECT v.vid, pe.t_first AS T_in, v.T1 AS T_out, v.port_from AS port_id, 'start' AS edge
+       FROM v JOIN pe USING (vid) QUALIFY row_number() OVER (PARTITION BY v.vid ORDER BY v.T1, v.T2) = 1),
+e1 AS (SELECT v.vid, v.T2 AS T_in, pe.t_last AS T_out, v.port_to AS port_id, 'end' AS edge
+       FROM v JOIN pe USING (vid) QUALIFY row_number() OVER (PARTITION BY v.vid ORDER BY v.T2 DESC, v.T1 DESC) = 1),
+u0 AS (SELECT * FROM w UNION ALL SELECT * FROM e0 WHERE T_in < T_out UNION ALL SELECT * FROM e1 WHERE T_in < T_out),
+-- each port call's own pings, strictly between the voyages (an edge call's outer end is itself a ping)
+u AS (SELECT c.vid, c.port_id, c.edge, min(p.time) AS T_in, max(p.time) AS T_out
+      FROM u0 c JOIN (%s) p ON p.vid = c.vid
+       AND (p.time > c.T_in OR (c.edge = 'start' AND p.time = c.T_in))
+       AND (p.time < c.T_out OR (c.edge = 'end' AND p.time = c.T_out))
+      WHERE c.T_out IS NOT NULL GROUP BY c.vid, c.port_id, c.edge, c.T_in, c.T_out),
+c AS (SELECT * FROM u WHERE T_out IS NOT NULL AND port_id IS NOT NULL AND %s)
 SELECT vid, year(T_in) AS year, row_number() OVER (PARTITION BY vid ORDER BY T_in, T_out, port_id) AS port_call_id,
        port_id, T_in, T_out, epoch(T_out - T_in) / 3600 AS dur_h, '%s' AS rule, '%s' AS evidence,
        T_in AS T_in_ping, T_out AS T_out_ping, NULL::TIMESTAMP AS T_in_ev, NULL::TIMESTAMP AS T_out_ev,
-       'reconstructed' AS basis
+       'reconstructed' AS basis, edge
 FROM c",
     .rb_sql(v),
+    .rb_sql(p),
+    .rb_sql(p),
     win,
     method,
     method
