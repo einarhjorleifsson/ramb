@@ -1,3 +1,13 @@
+# ramb 2026.12.11
+
+- `rb_encode_ices_rectangle()`: a missing longitude or latitude (`NA` or `NaN`) gives `NA` in its place. Before, under
+  the default `method = "robust"`, such a position lost its place and two `NA`s went to the end of the result, so the
+  vector came back one longer for each and the rectangles after it moved up out of line with their positions:
+  `c(-21.5, NA, -20.5)` and `c(64.75, NA, 65.25)` gave `"58C8" "59C9" NA NA`, now `"58C8" NA "59C9"`. Put into a
+  data frame, the wrong length stopped with an error; used as a vector on its own (counted, tabled, made unique) it
+  gave a wrong answer silently. `method = "vmstools"` is unchanged: a missing coordinate gives `"NANANA"`, as
+  `vmstools::ICESrectangle()` does.
+
 # ramb 2026.11.24
 
 Three pieces written beside a case study with a ping a minute (2026-11-22 to 24) and moved into ramb at the

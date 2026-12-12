@@ -34,8 +34,11 @@ the letter 'I' in the longitude band (rarely used). Only used when
 \code{method = "robust"}.}
 }
 \value{
-A character vector of ICES rectangles (or \code{NA} for positions
-outside the ICES region under \code{method = "robust"}), same length as input.
+A character vector of ICES rectangles, same length and order as
+the input. Under \code{method = "robust"} a position outside the ICES region,
+or with a missing (\code{NA} or \code{NaN}) longitude or latitude, gives \code{NA}. Under
+\code{method = "vmstools"} a missing coordinate gives the string \code{"NANANA"}, as
+\code{vmstools::ICESrectangle()} does.
 }
 \description{
 Returns the ICES statistical rectangle for given longitude and latitude

@@ -19,8 +19,11 @@
 #'   the letter 'I' in the longitude band (rarely used). Only used when
 #'   `method = "robust"`.
 #'
-#' @return A character vector of ICES rectangles (or `NA` for positions
-#'   outside the ICES region under `method = "robust"`), same length as input.
+#' @return A character vector of ICES rectangles, same length and order as
+#'   the input. Under `method = "robust"` a position outside the ICES region,
+#'   or with a missing (`NA` or `NaN`) longitude or latitude, gives `NA`. Under
+#'   `method = "vmstools"` a missing coordinate gives the string `"NANANA"`, as
+#'   `vmstools::ICESrectangle()` does.
 #'
 #' @details
 #' The ICES statistical rectangle system is a spatial reference grid for
@@ -79,7 +82,14 @@ rb_encode_ices_rectangle <- function(
     lon = as.numeric(lon),
     lat = as.numeric(lat),
     .row_id = seq_along(lon),
-    outside = lat < 36 | lat >= 85 | lon <= -44 | lon > 69
+    # a missing coordinate is outside: left NA, it put NA rows in both
+    # subsets and the result came back longer and out of order
+    outside = is.na(lon) |
+      is.na(lat) |
+      lat < 36 |
+      lat >= 85 |
+      lon <= -44 |
+      lon > 69
   )
 
   # Split inside and outside
