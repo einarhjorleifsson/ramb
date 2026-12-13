@@ -1332,6 +1332,40 @@ etiquette_cases <- local({
 
     # Step 4: fishing ------------------------------------------------------------------------------------------------
     list(
+      fn = "rb_create_fishing_ranges",
+      main = "x",
+      args = function() {
+        # two vessels, each stopped, working and steaming, a ping a minute; the speeds at log-normal quantiles
+        one <- function(vid, modes, towed) {
+          sp <- unlist(lapply(modes, function(m) stats::qlnorm(stats::ppoints(m[1]), log(m[2]), m[3])))
+          data.frame(
+            vid = vid,
+            time = utc("2024-03-01") + 60 * seq_along(sp),
+            lon = -20 + 0.001 * seq_along(sp),
+            lat = 64,
+            speed = sp,
+            towed = towed,
+            hauling = vid == 2L & sp > 1 & sp < 2.5
+          )
+        }
+        x <- rbind(
+          one(1L, list(c(150, 0.8, 0.2), c(600, 3.5, 0.1), c(700, 10, 0.08)), TRUE),
+          one(2L, list(c(150, 0.2, 0.3), c(500, 1.5, 0.15), c(300, 8, 0.1)), FALSE)
+        )
+        list(
+          x = add_rid(x),
+          method = "valley",
+          towed = quote(towed),
+          witness = quote(hauling),
+          window_s = 120
+        )
+      },
+      shape = "new",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "one row per vessel, sorted; vessel 1 estimated with a lower bound, vessel 2 measured from `hauling`."
+    ),
+    list(
       fn = "rb_add_fishing",
       main = "pings",
       args = function() {

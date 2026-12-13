@@ -73,6 +73,7 @@ reference:
   - rb_standardise_gear_meshsize
 - title: "Fishing (step 4)"
   contents:
+  - rb_create_fishing_ranges
   - rb_add_fishing
 - title: "Effort (step 5)"
   contents:

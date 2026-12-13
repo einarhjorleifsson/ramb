@@ -524,7 +524,30 @@
     c("gid", "mesh"),
     "mesh.std"
   ),
-  # step 4: fishing
+  # step 4: fishing. Each vessel's working speed range from its own speeds (fishycode plan 089), for "speed"
+  .rb_step(
+    "rb_create_fishing_ranges",
+    "fishing",
+    "builder",
+    "x",
+    c("vid", "time", "speed"),
+    c(
+      "pings",
+      "n",
+      "n_marked",
+      "n_unmarked",
+      "speed_min_kn",
+      "speed_max_kn",
+      "range_basis",
+      "range_method",
+      "range_note",
+      "bw",
+      "mode_kn",
+      "mode_above_kn",
+      "mode_below_kn",
+      "valley_score"
+    )
+  ),
   .rb_step(
     "rb_add_fishing",
     "fishing",

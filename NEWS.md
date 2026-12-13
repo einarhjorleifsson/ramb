@@ -1,3 +1,18 @@
+# ramb 2026.12.13
+
+- `rb_create_fishing_ranges()`, new (fishycode plan 089): each vessel's working speed range from its own speeds, for
+  `rb_add_fishing(method = "speed")`, in place of a range set beforehand. One row per group (the vessel by default,
+  `by` any columns: a vessel and its gear, a gear across vessels), from the best source the group has: a range given
+  (`range`), one measured where a witness column marks the pings fishing or not (`witness`), or one estimated from the
+  speeds, each with its basis (`range_basis`) and the counts and evidence it rests on. Two estimates, on the density
+  of the log speed: `method = "valley"`, the low point that best parts the slower speeds from the faster by Otsu's
+  measure (the valley-emphasis method), and `method = "mode"`, the low point between the densest mode (the working
+  mode) and the densest mode above it. A lower bound comes from the data only where the caller says the gear is
+  towed (`towed`), between the working mode and the densest mode below it; otherwise it is 0. `method` has no default
+  while the two are tested. The speeds are counted in bins of the log speed (0.005 wide) in DuckDB, so a lazy table
+  of any size gives the same table as a data frame. A group with too few speeds (`min_n`, 100) gets no range, and
+  says why.
+
 # ramb 2026.12.11
 
 - `rb_encode_ices_rectangle()`: a missing longitude or latitude (`NA` or `NaN`) gives `NA` in its place. Before, under
