@@ -1,3 +1,13 @@
+# ramb 2026.12.13.1
+
+- `rb_create_fishing_ranges(method = )` is `"mode"` by default, at the maintainer's word after fishycode plan 089's
+  test: against recorded fishing times on the Icelandic track of 2018 and a second dataset of static gear, it put
+  fewer pings in the wrong outcome than `"valley"`, all gears together, though `"valley"` did better on gillnet.
+- `rb_create_fishing_ranges()`: a group with no speed above 0 gets no range, with why, where it stopped the call
+  ("no rows to aggregate"); found on a whole national track (fishycode plan 089 step 3). The groups' counts and the
+  bins are read in one pass over the pings, where two passes each smoothed the speeds: the same table, in about half
+  the time on a large lazy table.
+
 # ramb 2026.12.13
 
 - `rb_create_fishing_ranges()`, new (fishycode plan 089): each vessel's working speed range from its own speeds, for

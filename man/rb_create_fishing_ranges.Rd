@@ -6,7 +6,7 @@
 \usage{
 rb_create_fishing_ranges(
   x,
-  method,
+  method = "mode",
   by = NULL,
   speed = speed,
   window_s = 0,
@@ -22,7 +22,7 @@ rb_create_fishing_ranges(
 \item{x}{A data frame or a lazy DuckDB table of pings with \code{vid}, \code{time} and \code{speed}. Only these columns, the \code{by}
 columns, \code{towed} and \code{witness} are read.}
 
-\item{method}{The estimate: \code{"valley"} or \code{"mode"}. No default.}
+\item{method}{The estimate: \code{"mode"} (the default) or \code{"valley"}.}
 
 \item{by}{The names of the columns a range is for, e.g. \code{c("vid", "gear")} or \code{"gear"}. \code{NULL} (the default): the
 vessel.}
@@ -91,9 +91,12 @@ densest mode below the valley.
 \item \strong{none}: no source gives a range, and \code{range_note} says why.
 }
 
-\code{method} has no default: which estimate serves best on towed and static gear alike is being tested (fishycode
-plan 089, step 3), and until then the caller names one. On the Icelandic track of 2018 the working mode did
-better on towed gear and the valley on gillnet; on a case study of small static-gear vessels they agreed.
+\code{method} is \code{"mode"} by default: tested against recorded fishing times on the Icelandic track of 2018 and on a
+second dataset of static gear, it put fewer pings in the wrong outcome, all gears together (fishycode plan 089,
+step 3). \code{"valley"} did better on gillnet. Where the densest mode is the fastest (a vessel whose speeds, smoothed,
+are mostly steaming), \code{"mode"} takes the densest mode below it, which can be the slower part of the steaming;
+\code{"valley"} does not fall into that. And on a towed gear's flat density, a small change in the speeds can move the
+lower bound between two near-equal lows.
 
 \strong{The speeds} are those of \code{x}, which should be the pings at sea: a vessel's time in port makes stopped its
 densest mode. With \code{window_s}, a ping's speed is the median of its vessel's speeds within \code{window_s} seconds
@@ -120,7 +123,7 @@ pings <- data.frame(
   speed = speed,
   towed = TRUE
 )
-rb_create_fishing_ranges(pings, method = "mode", towed = towed)
+rb_create_fishing_ranges(pings, towed = towed)
 rb_create_fishing_ranges(pings, method = "valley", towed = towed)
 }
 \references{

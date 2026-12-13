@@ -25,9 +25,12 @@
 #'   densest mode below the valley.
 #' * **none**: no source gives a range, and `range_note` says why.
 #'
-#' `method` has no default: which estimate serves best on towed and static gear alike is being tested (fishycode
-#' plan 089, step 3), and until then the caller names one. On the Icelandic track of 2018 the working mode did
-#' better on towed gear and the valley on gillnet; on a case study of small static-gear vessels they agreed.
+#' `method` is `"mode"` by default: tested against recorded fishing times on the Icelandic track of 2018 and on a
+#' second dataset of static gear, it put fewer pings in the wrong outcome, all gears together (fishycode plan 089,
+#' step 3). `"valley"` did better on gillnet. Where the densest mode is the fastest (a vessel whose speeds, smoothed,
+#' are mostly steaming), `"mode"` takes the densest mode below it, which can be the slower part of the steaming;
+#' `"valley"` does not fall into that. And on a towed gear's flat density, a small change in the speeds can move the
+#' lower bound between two near-equal lows.
 #'
 #' **The speeds** are those of `x`, which should be the pings at sea: a vessel's time in port makes stopped its
 #' densest mode. With `window_s`, a ping's speed is the median of its vessel's speeds within `window_s` seconds
@@ -43,7 +46,7 @@
 #'
 #' @param x A data frame or a lazy DuckDB table of pings with `vid`, `time` and `speed`. Only these columns, the `by`
 #'   columns, `towed` and `witness` are read.
-#' @param method The estimate: `"valley"` or `"mode"`. No default.
+#' @param method The estimate: `"mode"` (the default) or `"valley"`.
 #' @param by The names of the columns a range is for, e.g. `c("vid", "gear")` or `"gear"`. `NULL` (the default): the
 #'   vessel.
 #' @param speed The speed over ground, knots: recorded, or derived from the track ([rb_add_ping_speed()]).
@@ -90,11 +93,11 @@
 #'   speed = speed,
 #'   towed = TRUE
 #' )
-#' rb_create_fishing_ranges(pings, method = "mode", towed = towed)
+#' rb_create_fishing_ranges(pings, towed = towed)
 #' rb_create_fishing_ranges(pings, method = "valley", towed = towed)
 rb_create_fishing_ranges <- function(
   x,
-  method,
+  method = "mode",
   by = NULL,
   speed = speed,
   window_s = 0,
@@ -105,19 +108,24 @@ rb_create_fishing_ranges <- function(
   vid = vid,
   time = time
 ) {
-  if (missing(method)) {
-    stop(
-      "`method` must be given: \"valley\" or \"mode\". It has no default while the two are tested (fishycode plan 089).",
-      call. = FALSE
-    )
-  }
-  if (!(is.character(method) && length(method) == 1 && method %in% c("valley", "mode"))) {
+  if (
+    !(is.character(method) &&
+      length(method) == 1 &&
+      method %in% c("valley", "mode"))
+  ) {
     stop("`method` must be \"valley\" or \"mode\".", call. = FALSE)
   }
-  if (!(is.numeric(window_s) && length(window_s) == 1 && !is.na(window_s) && window_s >= 0)) {
+  if (
+    !(is.numeric(window_s) &&
+      length(window_s) == 1 &&
+      !is.na(window_s) &&
+      window_s >= 0)
+  ) {
     stop("`window_s` must be one number of seconds, 0 or more.", call. = FALSE)
   }
-  if (!(is.numeric(min_n) && length(min_n) == 1 && !is.na(min_n) && min_n >= 2)) {
+  if (
+    !(is.numeric(min_n) && length(min_n) == 1 && !is.na(min_n) && min_n >= 2)
+  ) {
     stop("`min_n` must be one number, 2 or more.", call. = FALSE)
   }
   vid_col <- rlang::as_name(rlang::enquo(vid))
@@ -129,7 +137,10 @@ rb_create_fishing_ranges <- function(
   witness_quo <- rlang::enquo(witness)
   has_witness <- !rlang::quo_is_null(witness_quo)
   witness_col <- if (has_witness) rlang::as_name(witness_quo)
-  if (!is.null(by) && !(is.character(by) && length(by) >= 1 && !anyNA(by) && !anyDuplicated(by))) {
+  if (
+    !is.null(by) &&
+      !(is.character(by) && length(by) >= 1 && !anyNA(by) && !anyDuplicated(by))
+  ) {
     stop(
       "`by` must be the names of the columns a range is for, or NULL (the vessel).",
       call. = FALSE
@@ -137,7 +148,10 @@ rb_create_fishing_ranges <- function(
   }
   by_cols <- if (is.null(by)) vid_col else by
   if (any(c(time_col, speed_col, witness_col) %in% by_cols)) {
-    stop("`by` cannot hold the time, the speed or the witness column.", call. = FALSE)
+    stop(
+      "`by` cannot hold the time, the speed or the witness column.",
+      call. = FALSE
+    )
   }
   others <- setdiff(by_cols, c(vid_col, towed_col))
   .rb_check_input(
@@ -151,7 +165,11 @@ rb_create_fishing_ranges <- function(
     ),
     types = c(time = "time", speed = "numeric")
   )
-  proto <- if (inherits(x, "tbl_lazy")) dplyr::collect(utils::head(x, 0)) else x[0, , drop = FALSE]
+  proto <- if (inherits(x, "tbl_lazy")) {
+    dplyr::collect(utils::head(x, 0))
+  } else {
+    x[0, , drop = FALSE]
+  }
   for (k in c(towed_col, witness_col)) {
     if (!is.logical(proto[[k]])) {
       stop(sprintf("`%s` must be a logical column.", k), call. = FALSE)
@@ -173,13 +191,21 @@ rb_create_fishing_ranges <- function(
   src <- .rb_sql(p)
   q <- function(nm) as.character(DBI::dbQuoteIdentifier(con, nm))
   # the groups' columns as the query holds them: the vessel and `towed` under the grammar's names
-  g_in <- ifelse(by_cols == vid_col, "vid", ifelse(by_cols %in% towed_col, "towed", by_cols))
+  g_in <- ifelse(
+    by_cols == vid_col,
+    "vid",
+    ifelse(by_cols %in% towed_col, "towed", by_cols)
+  )
   g_q <- vapply(g_in, q, "")
   g_list <- paste(g_q, collapse = ", ")
   g_ok <- paste(sprintf("%s IS NOT NULL", g_q), collapse = " AND ")
   sm <- .rb_speed_smooth_sql("CAST(speed AS DOUBLE)", window_s)
   tow <- if (has_towed) "CAST(towed AS BOOLEAN)" else "CAST(NULL AS BOOLEAN)"
-  mark <- if (has_witness) "CAST(witness AS BOOLEAN)" else "CAST(NULL AS BOOLEAN)"
+  mark <- if (has_witness) {
+    "CAST(witness AS BOOLEAN)"
+  } else {
+    "CAST(NULL AS BOOLEAN)"
+  }
   ok <- "rb_sp > 0 AND isfinite(rb_sp)"
   base <- .rb_fill(
     "
@@ -187,31 +213,38 @@ WITH s AS (SELECT {g_list}, {tow} AS rb_towed, {mark} AS rb_mark, {sm} AS rb_sp
            FROM ({src}) WHERE vid IS NOT NULL AND time IS NOT NULL),
 k AS (SELECT * FROM s WHERE {g_ok})"
   )
-  groups <- DBI::dbGetQuery(
+  # one pass over the pings (the smoothing is the costly part): the counts by group, towed, mark and bin of the log
+  # speed, a speed of 0 or less or none in no bin; the groups' counts and the bins are both read from them
+  cells <- DBI::dbGetQuery(
     con,
     .rb_fill(
       "{base}
-SELECT {g_list}, count(*) AS pings, count(*) FILTER (WHERE {ok}) AS n,
-       count(*) FILTER (WHERE {ok} AND rb_mark) AS n_marked, count(*) FILTER (WHERE {ok} AND NOT rb_mark) AS n_unmarked,
-       count(rb_towed) AS rb_told, bool_and(rb_towed) AS rb_all, bool_or(rb_towed) AS rb_any
-FROM k GROUP BY {g_list}"
+SELECT {g_list}, rb_towed, rb_mark, CASE WHEN {ok} THEN CAST(floor(ln(rb_sp) / {.rb_fr_width}) AS BIGINT) END AS rb_bin,
+       count(*) AS rb_n
+FROM k GROUP BY ALL"
     )
   )
-  bins <- DBI::dbGetQuery(
-    con,
-    .rb_fill(
-      "{base}
-SELECT {g_list}, CAST(floor(ln(rb_sp) / {.rb_fr_width}) AS BIGINT) AS rb_bin, rb_mark, count(*) AS rb_n
-FROM k WHERE {ok} GROUP BY ALL"
-    )
-  )
-  for (k in c("pings", "n", "n_marked", "n_unmarked", "rb_told")) {
-    groups[[k]] <- as.integer(groups[[k]])
+  cells$rb_bin <- as.numeric(cells$rb_bin)
+  cells$rb_n <- as.numeric(cells$rb_n)
+  ck <- do.call(paste, c(unname(as.list(cells[g_in])), sep = "\r"))
+  first <- !duplicated(ck)
+  f <- factor(ck, levels = ck[first])
+  in_bin <- !is.na(cells$rb_bin)
+  sum_by <- function(w) {
+    as.integer(round(as.numeric(tapply(cells$rb_n * w, f, sum))))
   }
-  bins$rb_bin <- as.numeric(bins$rb_bin)
-  bins$rb_n <- as.numeric(bins$rb_n)
+  groups <- cells[first, g_in, drop = FALSE]
+  groups$pings <- sum_by(1)
+  groups$n <- sum_by(in_bin)
+  groups$n_marked <- sum_by(in_bin & cells$rb_mark %in% TRUE)
+  groups$n_unmarked <- sum_by(in_bin & cells$rb_mark %in% FALSE)
+  groups$rb_told <- sum_by(!is.na(cells$rb_towed))
+  groups$rb_true <- sum_by(cells$rb_towed %in% TRUE)
+  bins <- cells[in_bin, c(g_in, "rb_bin", "rb_mark", "rb_n"), drop = FALSE]
   if (has_towed && !towed_col %in% by_cols) {
-    mixed <- groups$rb_told > 0 & (groups$rb_told < groups$pings | groups$rb_all != groups$rb_any)
+    mixed <- groups$rb_told > 0 &
+      (groups$rb_told < groups$pings |
+        (groups$rb_true > 0 & groups$rb_true < groups$rb_told))
     if (any(mixed)) {
       stop(
         sprintf(
@@ -229,7 +262,7 @@ FROM k WHERE {ok} GROUP BY ALL"
   } else if (towed_col %in% by_cols) {
     as.logical(groups[["towed"]])
   } else {
-    ifelse(groups$rb_told > 0, groups$rb_all, NA)
+    ifelse(groups$rb_told > 0, groups$rb_true == groups$rb_told, NA)
   }
   # back to the user's names
   names(groups)[match(g_in, names(groups))] <- by_cols
@@ -240,23 +273,39 @@ FROM k WHERE {ok} GROUP BY ALL"
   key <- function(d) do.call(paste, c(unname(as.list(d[by_cols])), sep = "\r"))
   gkey <- key(groups)
   idx <- split(seq_len(nrow(bins)), factor(key(bins), levels = gkey))
-  gv <- if (is.null(given)) NULL else given[match(gkey, key(given)), c("speed_min_kn", "speed_max_kn")]
+  gv <- if (is.null(given)) {
+    NULL
+  } else {
+    given[match(gkey, key(given)), c("speed_min_kn", "speed_max_kn")]
+  }
 
   res <- lapply(seq_along(gkey), function(i) {
     b <- bins[idx[[i]], c("rb_bin", "rb_mark", "rb_n"), drop = FALSE]
-    if (!is.null(gv) && !is.na(gv$speed_min_kn[i]) && !is.na(gv$speed_max_kn[i])) {
+    if (
+      !is.null(gv) && !is.na(gv$speed_min_kn[i]) && !is.na(gv$speed_max_kn[i])
+    ) {
       return(.rb_fr_row(gv$speed_min_kn[i], gv$speed_max_kn[i], "given"))
     }
     note_w <- NULL
     if (has_witness) {
-      m <- .rb_fr_measured(b[b$rb_mark %in% TRUE, ], b[b$rb_mark %in% FALSE, ], min_n)
+      m <- .rb_fr_measured(
+        b[b$rb_mark %in% TRUE, ],
+        b[b$rb_mark %in% FALSE, ],
+        min_n
+      )
       if (!is.null(m$max)) {
         return(.rb_fr_row(m$min, m$max, "measured"))
       }
       note_w <- paste("no measured range:", m$why)
     }
-    all <- stats::aggregate(rb_n ~ rb_bin, data = b, FUN = sum)
-    e <- .rb_fr_estimated(all$rb_bin, all$rb_n, method, isTRUE(towed_v[i]), min_n)
+    all <- .rb_fr_by_bin(b)
+    e <- .rb_fr_estimated(
+      all$rb_bin,
+      all$rb_n,
+      method,
+      isTRUE(towed_v[i]),
+      min_n
+    )
     note <- paste(c(note_w, e$note), collapse = "; ")
     .rb_fr_row(
       e$min,
@@ -271,7 +320,11 @@ FROM k WHERE {ok} GROUP BY ALL"
       score = e$score
     )
   })
-  est <- if (length(res)) do.call(rbind, res) else .rb_fr_row(NA, NA, "none")[0, ]
+  est <- if (length(res)) {
+    do.call(rbind, res)
+  } else {
+    .rb_fr_row(NA, NA, "none")[0, ]
+  }
   out <- groups[by_cols]
   if (has_towed && !towed_col %in% by_cols) {
     out[[towed_col]] <- towed_v
@@ -288,6 +341,14 @@ FROM k WHERE {ok} GROUP BY ALL"
 # The width of a bin of the log speed (natural log): half a per cent of speed. A convention (fishycode plan 089 §4),
 # kept only while no call is changed by it against the speeds unbinned (plan 089 step 3).
 .rb_fr_width <- 0.005
+
+# The counts by bin, the witness's marks pooled; a group with no speed above 0 has no bins
+.rb_fr_by_bin <- function(d) {
+  if (!nrow(d)) {
+    return(data.frame(rb_bin = numeric(0), rb_n = numeric(0)))
+  }
+  stats::aggregate(rb_n ~ rb_bin, data = d, FUN = sum)
+}
 
 # One row of the result
 .rb_fr_row <- function(
@@ -331,7 +392,10 @@ FROM k WHERE {ok} GROUP BY ALL"
   miss <- setdiff(need, names(range))
   if (length(miss)) {
     stop(
-      sprintf("`range` must have the columns %s.", paste0("`", miss, "`", collapse = ", ")),
+      sprintf(
+        "`range` must have the columns %s.",
+        paste0("`", miss, "`", collapse = ", ")
+      ),
       call. = FALSE
     )
   }
@@ -341,8 +405,13 @@ FROM k WHERE {ok} GROUP BY ALL"
   }
   lo <- range$speed_min_kn
   hi <- range$speed_max_kn
-  if (!is.numeric(lo) || !is.numeric(hi) || any(lo < 0 | hi < lo, na.rm = TRUE)) {
-    stop("`range` must give speeds of 0 or more, `speed_min_kn` not above `speed_max_kn`.", call. = FALSE)
+  if (
+    !is.numeric(lo) || !is.numeric(hi) || any(lo < 0 | hi < lo, na.rm = TRUE)
+  ) {
+    stop(
+      "`range` must give speeds of 0 or more, `speed_min_kn` not above `speed_max_kn`.",
+      call. = FALSE
+    )
   }
   range
 }
@@ -365,7 +434,13 @@ FROM k WHERE {ok} GROUP BY ALL"
   }
   lo <- min(hi, (qu(0.75) - qu(0.25)) / 1.34)
   if (!(lo > 0)) {
-    lo <- if (hi > 0) hi else if (abs(z[1]) > 0) abs(z[1]) else 1
+    lo <- if (hi > 0) {
+      hi
+    } else if (abs(z[1]) > 0) {
+      abs(z[1])
+    } else {
+      1
+    }
   }
   0.9 * lo * N^(-0.2)
 }
@@ -455,7 +530,9 @@ FROM k WHERE {ok} GROUP BY ALL"
     share <- nb / d$N
     score <- ifelse(
       nb > 0 & nb < d$N,
-      share * (1 - share) * (sb / pmax(nb, 1) - (cs[length(cs)] - sb) / pmax(d$N - nb, 1))^2,
+      share *
+        (1 - share) *
+        (sb / pmax(nb, 1) - (cs[length(cs)] - sb) / pmax(d$N - nb, 1))^2,
       0
     )
     v <- low[which.max(score)]
@@ -495,16 +572,13 @@ FROM k WHERE {ok} GROUP BY ALL"
 # all the way up.
 .rb_fr_measured <- function(a, b, min_n) {
   none <- function(why) list(min = NULL, max = NULL, why = why)
-  by_bin <- function(d) {
-    if (!nrow(d)) {
-      return(data.frame(rb_bin = numeric(0), rb_n = numeric(0)))
-    }
-    stats::aggregate(rb_n ~ rb_bin, data = d, FUN = sum)
-  }
-  a <- by_bin(a)
-  b <- by_bin(b)
+  a <- .rb_fr_by_bin(a)
+  b <- .rb_fr_by_bin(b)
   if (sum(a$rb_n) < min_n || sum(b$rb_n) < min_n) {
-    return(none(sprintf("fewer than %d marked or unmarked speeds", as.integer(min_n))))
+    return(none(sprintf(
+      "fewer than %d marked or unmarked speeds",
+      as.integer(min_n)
+    )))
   }
   if (nrow(a) < 2 || nrow(b) < 2) {
     return(none("the marked or the unmarked pings at one speed only"))
@@ -533,7 +607,9 @@ FROM k WHERE {ok} GROUP BY ALL"
     hi <- hi + 1
   }
   if (hi == g) {
-    return(none("the marked pings are the more common up to the fastest speeds"))
+    return(none(
+      "the marked pings are the more common up to the fastest speeds"
+    ))
   }
   list(min = if (lo == 1) 0 else exp(da$x[lo]), max = exp(da$x[hi]), why = NULL)
 }
