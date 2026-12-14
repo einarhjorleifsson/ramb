@@ -28,7 +28,8 @@ ports <- sf::st_transform(dansk_harbours, 4326) |>
 
 test_that("the step-1 aliases take the old arguments and give the old result", {
   .rb_reset_renamed()
-  calls <- rb_create_port_calls(pings, ports, min_dwell_h = 2)
+  # the old names keep the old rules: no time budget
+  calls <- rb_create_port_calls(pings, ports, min_dwell_h = 2, speed_kn = NULL)
   ms <- data.frame(port_id = unique(calls$port_id), min_stay_h = 24)
   expect_warning(
     stays24 <- rb_find_trip_stays(pings, ports, min_stay_h = 2, min_stay = ms),
@@ -40,7 +41,8 @@ test_that("the step-1 aliases take the old arguments and give the old result", {
       pings,
       ports,
       min_dwell_h = 2,
-      min_dwell = dplyr::rename(ms, min_dwell_h = min_stay_h)
+      min_dwell = dplyr::rename(ms, min_dwell_h = min_stay_h),
+      speed_kn = NULL
     ) |>
       dplyr::select(-year, -port_call_id)
   )

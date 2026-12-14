@@ -157,16 +157,17 @@ sq <- sf::st_sf(
 )
 
 test_that("chunks merged give the port calls of the whole series: in port over New Year, events and silence", {
+  # without the time budget; with it, the next test
   ny <- as.POSIXct("2025-01-01", tz = "UTC")
   p <- in_port("2024-12-20", "2025-01-10")
-  whole <- rb_create_port_calls(p, sq, min_dwell_h = 2)
+  whole <- rb_create_port_calls(p, sq, min_dwell_h = 2, speed_kn = NULL)
   expect_equal(nrow(whole), 1)
-  by_year <- chunked(p, sq, ny, min_dwell_h = 2)
+  by_year <- chunked(p, sq, ny, min_dwell_h = 2, speed_kn = NULL)
   expect_equal(as.data.frame(by_year), as.data.frame(whole), ignore_attr = TRUE)
   # a port call over two edges (laid up for a year), and the lazy route
   p2 <- in_port("2024-06-01", "2025-08-01", step = 360, vid = 2L)
-  whole2 <- rb_create_port_calls(p2, sq, min_dwell_h = 2)
-  m2 <- chunked(p2, sq, ny + c(-90, 0, 90) * 86400, min_dwell_h = 2)
+  whole2 <- rb_create_port_calls(p2, sq, min_dwell_h = 2, speed_kn = NULL)
+  m2 <- chunked(p2, sq, ny + c(-90, 0, 90) * 86400, min_dwell_h = 2, speed_kn = NULL)
   expect_equal(as.data.frame(m2), as.data.frame(whole2), ignore_attr = TRUE)
   # silent through a whole chunk: the padding is the last ping before it and the first after, wherever they lie
   p4 <- in_port("2023-12-20", "2025-02-10")
@@ -174,12 +175,13 @@ test_that("chunks merged give the port calls of the whole series: in port over N
     p4$time < as.POSIXct("2023-12-23", tz = "UTC") |
       p4$time > as.POSIXct("2025-02-01", tz = "UTC"),
   ]
-  whole4 <- rb_create_port_calls(p4, sq, min_dwell_h = 2)
+  whole4 <- rb_create_port_calls(p4, sq, min_dwell_h = 2, speed_kn = NULL)
   m4 <- chunked(
     p4,
     sq,
     as.POSIXct(c("2024-01-01", "2025-01-01"), tz = "UTC"),
-    min_dwell_h = 2
+    min_dwell_h = 2,
+    speed_kn = NULL
   )
   expect_equal(nrow(whole4), 1)
   expect_equal(as.data.frame(m4), as.data.frame(whole4), ignore_attr = TRUE)
@@ -188,6 +190,7 @@ test_that("chunks merged give the port calls of the whole series: in port over N
     sq,
     ny + c(-90, 0, 90) * 86400,
     min_dwell_h = 2,
+    speed_kn = NULL,
     lazy = TRUE
   ))
   expect_equal(as.data.frame(l2), as.data.frame(m2), ignore_attr = TRUE)
@@ -203,11 +206,50 @@ test_that("chunks merged give the port calls of the whole series: in port over N
     p$time < as.POSIXct("2024-12-21", tz = "UTC") |
       p$time > as.POSIXct("2025-01-09", tz = "UTC"),
   ]
-  whole3 <- rb_create_port_calls(quiet, sq, min_dwell_h = 2, events = ev)
-  m3 <- chunked(quiet, sq, ny, min_dwell_h = 2, events = ev)
+  whole3 <- rb_create_port_calls(quiet, sq, min_dwell_h = 2, speed_kn = NULL, events = ev)
+  m3 <- chunked(quiet, sq, ny, min_dwell_h = 2, speed_kn = NULL, events = ev)
   expect_equal(as.data.frame(m3), as.data.frame(whole3), ignore_attr = TRUE)
   expect_equal(m3$rule, "event_pair")
   expect_equal(m3$evidence, "event_pair+tag_span+tag_then_gap")
+})
+
+test_that("chunks with the time budget: the same call at the same times, less of its evidence, and one call missed", {
+  ny <- as.POSIXct("2025-01-01", tz = "UTC")
+  p <- in_port("2024-12-20", "2025-01-10")
+  whole <- rb_create_port_calls(p, sq, min_dwell_h = 2)
+  by_year <- chunked(p, sq, ny, min_dwell_h = 2)
+  same <- c("vid", "port_id", "T_in", "T_out", "rule")
+  expect_equal(
+    as.data.frame(by_year)[same],
+    as.data.frame(whole)[same],
+    ignore_attr = TRUE
+  )
+  # a chunk does not see the ping on the far side of a run that crosses its edge, so `span_budget` cannot fire there
+  parts <- function(x) strsplit(x, "+", fixed = TRUE)[[1]]
+  expect_equal(
+    setdiff(parts(whole$evidence), parts(by_year$evidence)),
+    "span_budget"
+  )
+  # and a call that only `span_budget` finds, over the edge, is in neither chunk: in port at 23:00 and 00:30, at sea
+  # 5 km off three hours before and two hours after
+  t <- as.POSIXct(
+    c(
+      "2024-12-31 20:00",
+      "2024-12-31 23:00",
+      "2025-01-01 00:30",
+      "2025-01-01 02:30"
+    ),
+    tz = "UTC"
+  )
+  short <- data.frame(
+    vid = 1L,
+    time = t,
+    lat = 64.05,
+    lon = c(-21.8, -21.95, -21.95, -21.8)
+  )
+  w <- rb_create_port_calls(short, sq, min_dwell_h = 2)
+  expect_equal(w$rule, "span_budget")
+  expect_equal(nrow(chunked(short, sq, ny, min_dwell_h = 2)), 0)
 })
 
 test_that("the piece of a call too short for its own chunk is not seen there: under the minimum dwell", {
@@ -352,7 +394,10 @@ budget_tracks <- local({
 test_that("the time budget finds the calls that sparse pings hide, and none at sea", {
   p <- budget_tracks$pings
   ports <- budget_tracks$ports
-  expect_equal(nrow(rb_create_port_calls(p, ports, min_dwell_h = 2)), 0)
+  expect_equal(
+    nrow(rb_create_port_calls(p, ports, min_dwell_h = 2, speed_kn = NULL)),
+    0
+  )
   b <- rb_create_port_calls(p, ports, min_dwell_h = 2, speed_kn = 6)
   expect_equal(b$vid, c(1L, 2L))
   expect_equal(b$rule, c("gap_budget", "span_budget"))
@@ -366,6 +411,14 @@ test_that("the time budget finds the calls that sparse pings hide, and none at s
     integer(0)
   )
   expect_error(rb_create_port_calls(p, ports, speed_kn = "fast"), "speed_kn")
+  # each vessel's own speed is the default; the old name, rb_find_trip_stays(), keeps the old rules
+  d <- rb_create_port_calls(p, ports, min_dwell_h = 2)
+  expect_equal(as.data.frame(d), as.data.frame(v), ignore_attr = TRUE)
+  .rb_reset_renamed()
+  expect_equal(
+    nrow(suppressWarnings(rb_find_trip_stays(p, ports, min_stay_h = 2))),
+    0
+  )
 })
 
 test_that("the time budget: a data frame and a lazy table give the same port calls", {
@@ -1817,4 +1870,44 @@ test_that("port calls of runs: the opening and closing stays are port calls, and
   expect_equal(rb_create_port_calls(q, method = "runs")$edge, NA_character_)
   b <- dplyr::collect(rb_create_port_calls(as_lazy(p), method = "runs"))
   expect_equal(as.data.frame(b), as.data.frame(pc), ignore_attr = TRUE)
+})
+
+test_that("port calls of runs: each ping in one call, with calls and voyages of one ping and pings at one moment", {
+  # three vessels on the same clock, a minute apart; two pings at one moment in port (5), and two at sea (9):
+  # 1: port a (1), sea (1), port a (2, at one moment), sea (3, two at one moment), port b (2), sea (1)
+  # 2: at sea throughout: no port call
+  # 3: in port throughout: no voyage, so no port call between voyages
+  t0 <- as.POSIXct("2024-03-01", tz = "UTC")
+  p <- rbind(
+    data.frame(
+      vid = 1L,
+      time = t0 + 60 * c(0, 1, 5, 5, 8, 9, 9, 12, 13, 20),
+      port_id = c("a", NA, "a", "a", NA, NA, NA, "b", "b", NA)
+    ),
+    data.frame(vid = 2L, time = t0 + 60 * 0:5, port_id = NA_character_),
+    data.frame(vid = 3L, time = t0 + 60 * 0:5, port_id = "a")
+  )
+  v <- rb_create_voyages(p, method = "runs", by_year = FALSE)
+  pc <- rb_create_port_calls(p, method = "runs")
+  expect_equal(pc$vid, c(1L, 1L, 1L))
+  expect_equal(pc$port_id, c("a", "a", "b"))
+  expect_equal(pc$edge, c("start", NA, NA))
+  expect_equal(pc$T_in, t0 + 60 * c(0, 5, 12))
+  expect_equal(pc$T_out, t0 + 60 * c(0, 5, 13))
+  want <- calls_between(v, p)
+  got <- as.data.frame(pc)[, names(want)]
+  rownames(got) <- NULL
+  expect_equal(got, want, ignore_attr = TRUE)
+  # every ping of vessel 1 is in a voyage or in a port call, none in both
+  p1 <- p[p$vid == 1, ]
+  v1 <- v[v$vid == 1, ]
+  inv <- vapply(p1$time, function(t) any(t >= v1$T1 & t <= v1$T2), TRUE)
+  inc <- vapply(p1$time, function(t) any(t >= pc$T_in & t <= pc$T_out), TRUE)
+  expect_true(all(xor(inv, inc)))
+  b <- dplyr::collect(rb_create_port_calls(as_lazy(p), method = "runs"))
+  expect_equal(
+    as.data.frame(b[order(b$vid, b$T_in), ]),
+    as.data.frame(pc),
+    ignore_attr = TRUE
+  )
 })

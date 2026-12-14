@@ -16,7 +16,7 @@ rb_create_port_calls(
   pair_away_m = 10000,
   window = NULL,
   crs_m = 3575,
-  speed_kn = NULL,
+  speed_kn = "vessel",
   speed_fallback_kn = 6,
   ...,
   vid = vid,
@@ -65,15 +65,16 @@ For processing a long series in chunks: pad each chunk's pings with every vessel
 and first ping after \code{to}, wherever they lie (a vessel silent through a whole chunk is then seen in port across
 it), so that both chunks see a port call over the edge between them, each as far as its pings reach, then bind
 the chunks' port calls with \code{\link[=rb_merge_port_calls]{rb_merge_port_calls()}}, which joins the two pieces and numbers the port calls of the
-whole series. Until ramb 2026.11.01.1 this was \code{t_in_window}, which kept only the
+whole series (what an edge costs, with the time budget too, is in \code{\link[=rb_merge_port_calls]{rb_merge_port_calls()}}). Until ramb
+2026.11.01.1 this was \code{t_in_window}, which kept only the
 port calls that begin in the window: the chunk after the edge dropped the rest of a port call begun before it,
 so every port call over an edge was cut at the next chunk's first ping while the vessel was heard in port.}
 
 \item{crs_m}{For \code{"dwell"}: a metric CRS for the buffers (EPSG code). The default, 3575, suits the North
 Atlantic.}
 
-\item{speed_kn}{For \code{"dwell"}: \code{NULL} (no time budget, the default), a speed in knots, or \code{"vessel"} for each
-vessel's own (above).}
+\item{speed_kn}{For \code{"dwell"}: the speed of the time budget (above): \code{"vessel"} (the default) for each vessel's
+own, a speed in knots, or \code{NULL} for no time budget.}
 
 \item{speed_fallback_kn}{For \code{speed_kn = "vessel"}: the speed of a vessel with too few legs to measure its own.}
 
@@ -126,9 +127,8 @@ vessel's events, both judged good, at least the minimum dwell apart, and no ping
 \code{pair_away_m} from the port (the track shows the vessel left: a pair whose events between were lost).
 }
 
-With \code{speed_kn} (fishycode plan 031 §4.1), two rules scale the minimum with the ping interval, as a time
-budget: the time the vessel could have spent in port, given the pings either side and the time to sail from
-and to them.
+Two more rules scale the minimum with the ping interval, as a time budget (\code{speed_kn}; fishycode plan 031 §4.1):
+the time the vessel could have spent in port, given the pings either side and the time to sail from and to them.
 \itemize{
 \item \code{gap_budget}: two consecutive pings, the first within \code{radius_in} of a port, the second anywhere: a port call
 when the time between them, less the sailing time from the first ping to the port and from the port to the
@@ -139,14 +139,16 @@ the ping before the run to the ping after it, less the sailing time to and from 
 minimum dwell. With hourly pings a call of three hours holds only two or three pings.
 }
 
-The sailing time uses \code{speed_kn} knots, or with \code{speed_kn = "vessel"} each vessel's own speed: the upper
-quartile of its leg speeds between 2 and 30 knots (legs of 1 minute to 2 hours), or \code{speed_fallback_kn} where it
-has fewer than 20 such legs. Distances are in metres, in \code{crs_m}, to the port's polygon. The budget is the most
-the vessel could have spent in port, so these rules find more calls, and also more that are not calls.
+The sailing time uses each vessel's own speed (\code{speed_kn = "vessel"}, the default): the upper quartile of its
+leg speeds between 2 and 30 knots (legs of 1 minute to 2 hours), or \code{speed_fallback_kn} where it has fewer than
+20 such legs; or one speed for all, \code{speed_kn} knots. Distances are in metres, in \code{crs_m}, to the port's polygon.
+The budget is the most the vessel could have spent in port, so these rules find more calls, and also more that
+are not calls. \code{speed_kn = NULL} leaves the two rules out, as was the default until ramb 2026.12.13.3: on a track
+with sparse pings, most port calls are then not found (fishycode plan 090 §7.9; the counts are in NEWS).
 
 \code{min_dwell_h = "valley"} sets the minimum from the data (plan 031, ask a): the candidate calls (every run of
 pings inside a port, and every silence that begins within \code{radius_in} of one) are measured by the time budget
-(or by their span and silence, without \code{speed_kn}), and the minimum is the low point of the density of their
+(or by their span and silence, with \code{speed_kn = NULL}), and the minimum is the low point of the density of their
 log lengths between the mode under an hour (pass-throughs) and the mode over two hours (calls). It is returned
 as the attribute \code{min_dwell_h}, and said in a message.
 

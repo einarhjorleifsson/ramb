@@ -161,9 +161,8 @@
 #'   vessel's events, both judged good, at least the minimum dwell apart, and no ping between them farther than
 #'   `pair_away_m` from the port (the track shows the vessel left: a pair whose events between were lost).
 #'
-#' With `speed_kn` (fishycode plan 031 §4.1), two rules scale the minimum with the ping interval, as a time
-#' budget: the time the vessel could have spent in port, given the pings either side and the time to sail from
-#' and to them.
+#' Two more rules scale the minimum with the ping interval, as a time budget (`speed_kn`; fishycode plan 031 §4.1):
+#' the time the vessel could have spent in port, given the pings either side and the time to sail from and to them.
 #'
 #' * `gap_budget`: two consecutive pings, the first within `radius_in` of a port, the second anywhere: a port call
 #'   when the time between them, less the sailing time from the first ping to the port and from the port to the
@@ -173,14 +172,16 @@
 #'   the ping before the run to the ping after it, less the sailing time to and from the port, is at least the
 #'   minimum dwell. With hourly pings a call of three hours holds only two or three pings.
 #'
-#' The sailing time uses `speed_kn` knots, or with `speed_kn = "vessel"` each vessel's own speed: the upper
-#' quartile of its leg speeds between 2 and 30 knots (legs of 1 minute to 2 hours), or `speed_fallback_kn` where it
-#' has fewer than 20 such legs. Distances are in metres, in `crs_m`, to the port's polygon. The budget is the most
-#' the vessel could have spent in port, so these rules find more calls, and also more that are not calls.
+#' The sailing time uses each vessel's own speed (`speed_kn = "vessel"`, the default): the upper quartile of its
+#' leg speeds between 2 and 30 knots (legs of 1 minute to 2 hours), or `speed_fallback_kn` where it has fewer than
+#' 20 such legs; or one speed for all, `speed_kn` knots. Distances are in metres, in `crs_m`, to the port's polygon.
+#' The budget is the most the vessel could have spent in port, so these rules find more calls, and also more that
+#' are not calls. `speed_kn = NULL` leaves the two rules out, as was the default until ramb 2026.12.13.3: on a track
+#' with sparse pings, most port calls are then not found (fishycode plan 090 §7.9; the counts are in NEWS).
 #'
 #' `min_dwell_h = "valley"` sets the minimum from the data (plan 031, ask a): the candidate calls (every run of
 #' pings inside a port, and every silence that begins within `radius_in` of one) are measured by the time budget
-#' (or by their span and silence, without `speed_kn`), and the minimum is the low point of the density of their
+#' (or by their span and silence, with `speed_kn = NULL`), and the minimum is the low point of the density of their
 #' log lengths between the mode under an hour (pass-throughs) and the mode over two hours (calls). It is returned
 #' as the attribute `min_dwell_h`, and said in a message.
 #'
@@ -197,8 +198,8 @@
 #' @param method `"dwell"`, `"runs"`, `"jepol"`, `"cnr"` or `"iapesca"`.
 #' @param min_dwell_h For `"dwell"`: the minimum time in port, hours, where `min_dwell` has no row for the port;
 #'   or `"valley"`, set from the data (above).
-#' @param speed_kn For `"dwell"`: `NULL` (no time budget, the default), a speed in knots, or `"vessel"` for each
-#'   vessel's own (above).
+#' @param speed_kn For `"dwell"`: the speed of the time budget (above): `"vessel"` (the default) for each vessel's
+#'   own, a speed in knots, or `NULL` for no time budget.
 #' @param speed_fallback_kn For `speed_kn = "vessel"`: the speed of a vessel with too few legs to measure its own.
 #' @param min_dwell For `"dwell"`: optional data frame `port_id`, `min_dwell_h`: a minimum per port.
 #' @param radius_in For `"dwell"`: the arrival radius, metres.
@@ -222,7 +223,8 @@
 #'   and first ping after `to`, wherever they lie (a vessel silent through a whole chunk is then seen in port across
 #'   it), so that both chunks see a port call over the edge between them, each as far as its pings reach, then bind
 #'   the chunks' port calls with [rb_merge_port_calls()], which joins the two pieces and numbers the port calls of the
-#'   whole series. Until ramb 2026.11.01.1 this was `t_in_window`, which kept only the
+#'   whole series (what an edge costs, with the time budget too, is in [rb_merge_port_calls()]). Until ramb
+#'   2026.11.01.1 this was `t_in_window`, which kept only the
 #'   port calls that begin in the window: the chunk after the edge dropped the rest of a port call begun before it,
 #'   so every port call over an edge was cut at the next chunk's first ping while the vessel was heard in port.
 #' @param crs_m For `"dwell"`: a metric CRS for the buffers (EPSG code). The default, 3575, suits the North
@@ -252,7 +254,7 @@ rb_create_port_calls <- function(
   pair_away_m = 10000,
   window = NULL,
   crs_m = 3575,
-  speed_kn = NULL,
+  speed_kn = "vessel",
   speed_fallback_kn = 6,
   ...,
   vid = vid,
@@ -658,6 +660,11 @@ FROM st WHERE %s",
 # since neither voyage end has a port. A vessel's opening and closing stays in port are port calls too (`edge`), and a
 # port call spans its own pings, strictly between the voyages (an edge call's outer end is itself a ping): until
 # 2026.11.24 it ran from the voyage before's last ping to the voyage after's first, and there were no edge calls.
+# Each ping is matched once, to the latest gap between voyages that begins at or before it (an ASOF join), and kept
+# if it lies inside that gap. No other gap can hold it, since the gaps of a vessel never overlap: in the order of the
+# voyages' starts, a gap ends where a voyage begins, and every later gap begins where that voyage or a later one
+# ends. Until 2026.12.13.2 every gap was joined to every ping of its vessel and the pings between its ends kept: the
+# same port calls, at a cost that grew with gaps times pings per vessel.
 .rb_calls_between <- function(voyages, pings, lazy_in, vid_name, time_name, method, window) {
   con <- .rb_con_for(voyages)
   v <- .rb_as_lazy(voyages, con) |>
@@ -679,13 +686,15 @@ e0 AS (SELECT v.vid, pe.t_first AS T_in, v.T1 AS T_out, v.port_from AS port_id, 
        FROM v JOIN pe USING (vid) QUALIFY row_number() OVER (PARTITION BY v.vid ORDER BY v.T1, v.T2) = 1),
 e1 AS (SELECT v.vid, v.T2 AS T_in, pe.t_last AS T_out, v.port_to AS port_id, 'end' AS edge
        FROM v JOIN pe USING (vid) QUALIFY row_number() OVER (PARTITION BY v.vid ORDER BY v.T2 DESC, v.T1 DESC) = 1),
-u0 AS (SELECT * FROM w UNION ALL SELECT * FROM e0 WHERE T_in < T_out UNION ALL SELECT * FROM e1 WHERE T_in < T_out),
+-- a gap with no time in it holds no ping; left out, the gaps of a vessel begin at different times
+u0 AS (SELECT * FROM w WHERE T_in < T_out UNION ALL SELECT * FROM e0 WHERE T_in < T_out
+       UNION ALL SELECT * FROM e1 WHERE T_in < T_out),
 -- each port call's own pings, strictly between the voyages (an edge call's outer end is itself a ping)
 u AS (SELECT c.vid, c.port_id, c.edge, min(p.time) AS T_in, max(p.time) AS T_out
-      FROM u0 c JOIN (%s) p ON p.vid = c.vid
-       AND (p.time > c.T_in OR (c.edge = 'start' AND p.time = c.T_in))
-       AND (p.time < c.T_out OR (c.edge = 'end' AND p.time = c.T_out))
-      WHERE c.T_out IS NOT NULL GROUP BY c.vid, c.port_id, c.edge, c.T_in, c.T_out),
+      FROM (%s) p ASOF JOIN u0 c ON p.vid = c.vid AND p.time >= c.T_in
+      WHERE (p.time > c.T_in OR (c.edge = 'start' AND p.time = c.T_in))
+        AND (p.time < c.T_out OR (c.edge = 'end' AND p.time = c.T_out))
+      GROUP BY c.vid, c.port_id, c.edge, c.T_in, c.T_out),
 c AS (SELECT * FROM u WHERE T_out IS NOT NULL AND port_id IS NOT NULL AND %s)
 SELECT vid, year(T_in) AS year, row_number() OVER (PARTITION BY vid ORDER BY T_in, T_out, port_id) AS port_call_id,
        port_id, T_in, T_out, epoch(T_out - T_in) / 3600 AS dur_h, '%s' AS rule, '%s' AS evidence,
@@ -762,7 +771,14 @@ FROM c",
 #' series would extend it over the pings inside the port on the other side of the edge, at most the minimum dwell. An
 #' event pair is found only by a chunk given both its events. On fishycode's 20 years of Icelandic AIS run a year at a
 #' time (1.6 million port calls), the merged port calls were those of a run on each vessel's whole series but for 4
-#' short by under an hour at New Year and 77 with an event pair whose events lay in years no chunk was given together.
+#' short by under an hour at New Year and 77 with an event pair whose events lay in years no chunk was given together
+#' (measured without the time budget).
+#'
+#' With the time budget (`speed_kn` of [rb_create_port_calls()], on by default since ramb 2026.12.13.3), a run of
+#' pings in port that crosses an edge is not judged by `span_budget` in either chunk: that rule needs the ping before
+#' the run and the ping after it, and each chunk sees one of the two. A port call that only `span_budget` finds is
+#' then missed, and one found by another rule too lacks `span_budget` in its `evidence`. Chunks made by vessel, each
+#' vessel's whole series in one, have no edge in time and lose nothing.
 #'
 #' @param calls A data frame or lazy DuckDB table of port calls, the chunks bound (`dplyr::bind_rows()`, or
 #'   `dplyr::union_all()` for lazy tables): `vid`, `port_id`, `T_in`, `T_out`, and any of `rule`, `evidence`,

@@ -132,6 +132,8 @@ rb_find_trip_stays <- function(
     events = events,
     window = t_in_window,
     crs_m = crs_m,
+    # the old name keeps the old rules: no time budget, rb_create_port_calls()'s default until 2026.12.13.3
+    speed_kn = NULL,
     vid = {{ vid }},
     time = {{ time }},
     lon = {{ lon }},

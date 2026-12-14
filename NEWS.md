@@ -1,3 +1,40 @@
+# ramb 2026.12.13.3
+
+- `rb_create_port_calls(method = "dwell")`: the time budget is on by default, at each vessel's own speed
+  (`speed_kn = "vessel"`, was `NULL`), at the maintainer's word after fishycode plan 090 §7.9. **This changes the port
+  calls of every call that does not give `speed_kn`: pass `speed_kn = NULL` for the rules of before.** The budget
+  counts a port call where the time between two pings, less the time to sail to the port and away from it, is at
+  least the minimum. It finds a port call in a silence, which the other rules do only from a ping inside the port's
+  polygon or within `radius_in` of it. On the Icelandic track of 2018 (39 million pings of 1,251 vessels), the minimum
+  time crossed with the budget, held against records the method does not read: of 50,626 landings, a port call at the
+  landing's port on its day or the day before met 85.5 % at 4 hours without the budget and 94.8 % with it; of 46,784
+  logbook trips, 66.9 % lay alone on one voyage without it and 86.9 % with it. The minimum taken from the pings
+  (`min_dwell_h = "valley"`, 2.2 hours there) in place of 4 hours moved these by about a point (86.9 and 67.5 %
+  without the budget, 96.1 and 87.0 % with it), so `min_dwell_h` stays 4. What it costs: the budget is the most a
+  vessel could have spent in port, so it also finds more calls that no landing or trip end answers (7,245 against
+  6,216 of that year's), and a vessel with fewer than 20 legs to measure its speed from is given `speed_fallback_kn`.
+  One year of one fleet with sparse pings is the evidence; no track with a ping a minute is in it.
+- `rb_find_trip_stays()`, the old name, keeps the rules of before: it passes `speed_kn = NULL`.
+- A long series in chunks (`window`, `rb_merge_port_calls()`): a run of pings in port over the edge between two chunks
+  is not judged by `span_budget` in either, since each sees only one of the two pings around the run. A port call
+  that only that rule finds is missed there, and others lack it in their `evidence`; `T_in`, `T_out` and `rule` of a
+  call both routes find are the same. Of the 60,304 port calls of that year with the budget, 447 were found by
+  `span_budget` alone and 1 of them lay over a month's edge. Said in `rb_merge_port_calls()`'s help, with a test.
+  Chunks by vessel have no such edge.
+
+# ramb 2026.12.13.2
+
+- `rb_create_port_calls()`, the methods other than `"dwell"` (`"runs"`, `"jepol"`, `"cnr"`, `"iapesca"`): the same
+  port calls, much faster on a long track (fishycode plan 090). A port call of these methods spans its own pings
+  between two of the method's voyages. To find those pings, every gap between voyages was joined to every ping of
+  its vessel and the pings between the gap's ends kept, so the work grew with gaps times pings per vessel. Now each
+  ping is matched once, to the latest gap that begins at or before it (an ASOF join), and kept if it lies inside
+  that gap; a vessel's gaps do not overlap, so no other gap can hold it. On 9.7 million pings of 25 Icelandic
+  vessels (40,954 port calls) `"runs"` took 54 to 96 s before and 1.3 s after. On the whole Icelandic track, 555
+  million pings of 3,050 vessels in 28 batches, the port calls of `"runs"` and the voyages cut at them took 65
+  minutes before and 16 after, and the two tables (2,181,518 port calls, 2,181,223 voyages) came out the same byte
+  for byte. `"dwell"`, the default, never took this route and is unchanged.
+
 # ramb 2026.12.13.1
 
 - `rb_create_fishing_ranges(method = )` is `"mode"` by default, at the maintainer's word after fishycode plan 089's

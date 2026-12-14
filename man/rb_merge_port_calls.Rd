@@ -41,7 +41,14 @@ seen there, and the merged port call then begins (or ends) at the edge ping of t
 series would extend it over the pings inside the port on the other side of the edge, at most the minimum dwell. An
 event pair is found only by a chunk given both its events. On fishycode's 20 years of Icelandic AIS run a year at a
 time (1.6 million port calls), the merged port calls were those of a run on each vessel's whole series but for 4
-short by under an hour at New Year and 77 with an event pair whose events lay in years no chunk was given together.
+short by under an hour at New Year and 77 with an event pair whose events lay in years no chunk was given together
+(measured without the time budget).
+
+With the time budget (\code{speed_kn} of \code{\link[=rb_create_port_calls]{rb_create_port_calls()}}, on by default since ramb 2026.12.13.3), a run of
+pings in port that crosses an edge is not judged by \code{span_budget} in either chunk: that rule needs the ping before
+the run and the ping after it, and each chunk sees one of the two. A port call that only \code{span_budget} finds is
+then missed, and one found by another rule too lacks \code{span_budget} in its \code{evidence}. Chunks made by vessel, each
+vessel's whole series in one, have no edge in time and lose nothing.
 }
 \examples{
 # a vessel in a port from 20 December to 10 January, pinged hourly, then at sea
