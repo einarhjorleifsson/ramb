@@ -605,6 +605,15 @@ etiquette_cases <- local({
       note = "two streams of two vessels; per ping from their distinct keys, joined back."
     ),
     list(
+      fn = "rb_thin_ping",
+      main = "x",
+      args = function() list(x = fresh(clocks), every = 3),
+      shape = "subset",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "every third ping of each vessel in time; a share is drawn in DuckDB, R's random stream unmoved."
+    ),
+    list(
       fn = "rb_create_ping_lags",
       main = "x",
       args = function() {

@@ -1,3 +1,13 @@
+# ramb 2026.12.14
+
+- New: `rb_thin_ping()` keeps fewer pings of each vessel for a plot or a first look at a long track, on a data frame
+  or a lazy DuckDB table: every nth ping of each vessel in time (`every`), or about a share of the pings drawn at
+  random (`share`). `every` keeps the same pings at every call, a ping with no time numbered after the vessel's
+  timed pings. `share` is drawn in DuckDB on both routes, so R's random number stream is not moved. It reads no flag
+  and is no step of the flow: a step that reads the time between pings runs before any thinning. The two queries it
+  sends took 0.5 s (numbering by time) and 0.1 s (a share) on 33 million pings of one year, measured 2026-11-05 on 4
+  threads.
+
 # ramb 2026.12.13.3
 
 - `rb_create_port_calls(method = "dwell")`: the time budget is on by default, at each vessel's own speed

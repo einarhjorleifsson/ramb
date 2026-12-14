@@ -95,6 +95,7 @@ reference:
   - rb_convert_speed
   - rb_interpolate
   - rb_summarise_track
+  - rb_thin_ping
 - title: "Tools: space and grids"
   contents:
   - rb_detect_in_polygons

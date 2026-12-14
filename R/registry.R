@@ -188,6 +188,15 @@
     character(0),
     character(0)
   ),
+  # a tool for a plot or a first look: fewer pings of each vessel, every nth in time or a share (2026-12-14)
+  .rb_step(
+    "rb_thin_ping",
+    "ping",
+    "tool",
+    "x",
+    character(0),
+    character(0)
+  ),
   # step 0: a time written off, its position kept (fishycode plan 065), before the impossible positions
   .rb_step(
     "rb_flag_ping_time",
