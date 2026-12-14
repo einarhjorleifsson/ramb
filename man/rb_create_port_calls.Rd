@@ -8,7 +8,7 @@ rb_create_port_calls(
   pings,
   ports = NULL,
   method = c("dwell", "runs", "jepol", "cnr", "iapesca"),
-  min_dwell_h = 4,
+  min_dwell_s = 4 * 3600,
   min_dwell = NULL,
   radius_in = 2000,
   events = NULL,
@@ -22,7 +22,8 @@ rb_create_port_calls(
   vid = vid,
   time = time,
   lon = lon,
-  lat = lat
+  lat = lat,
+  min_dwell_h = NULL
 )
 }
 \arguments{
@@ -35,10 +36,10 @@ rb_create_port_calls(
 
 \item{method}{\code{"dwell"}, \code{"runs"}, \code{"jepol"}, \code{"cnr"} or \code{"iapesca"}.}
 
-\item{min_dwell_h}{For \code{"dwell"}: the minimum time in port, hours, where \code{min_dwell} has no row for the port;
-or \code{"valley"}, set from the data (above).}
+\item{min_dwell_s}{For \code{"dwell"}: the minimum time in port, in seconds (the default is 4 hours), where \code{min_dwell}
+has no row for the port; or \code{"valley"}, set from the data (above).}
 
-\item{min_dwell}{For \code{"dwell"}: optional data frame \code{port_id}, \code{min_dwell_h}: a minimum per port.}
+\item{min_dwell}{For \code{"dwell"}: optional data frame \code{port_id}, \code{min_dwell_s}: a minimum per port, in seconds.}
 
 \item{radius_in}{For \code{"dwell"}: the arrival radius, metres.}
 
@@ -79,9 +80,12 @@ own, a speed in knots, or \code{NULL} for no time budget.}
 \item{speed_fallback_kn}{For \code{speed_kn = "vessel"}: the speed of a vessel with too few legs to measure its own.}
 
 \item{...}{For \code{"runs"}, \code{"jepol"}, \code{"cnr"} and \code{"iapesca"}: arguments of \code{\link[=rb_create_voyages]{rb_create_voyages()}} (such as
-\code{min_pings}, \code{max_dur_h}, \code{coast}, \code{cnr}, \code{iapesca}, or the ping columns \code{port_id} and \code{speed}).}
+\code{min_pings}, \code{max_dur_s}, \code{coast}, \code{cnr}, \code{iapesca}, or the ping columns \code{port_id} and \code{speed}).}
 
 \item{vid, time, lon, lat}{The ping columns, if named otherwise.}
+
+\item{min_dwell_h}{Now \code{min_dwell_s}, in seconds, as the column of \code{min_dwell} is: the old name warns once a
+session and will be removed in the next release.}
 }
 \value{
 One row per port call: \code{vid}, \code{year} (of \code{T_in}; a port call is not cut at New Year), \code{port_call_id}
@@ -98,7 +102,7 @@ and voyages (\code{\link[=rb_create_voyages]{rb_create_voyages()}}) are the two 
 }
 \details{
 \itemize{
-\item \code{"dwell"}: a port call is elapsed time at a port, in port for at least a minimum time (\code{min_dwell_h}), from
+\item \code{"dwell"}: a port call is elapsed time at a port, in port for at least a minimum time (\code{min_dwell_s}), from
 any of three rules on the pings and, optionally, from declared port events (below). \code{\link[=rb_create_voyages]{rb_create_voyages()}}
 with \code{method = "dwell"} cuts the track at these port calls.
 \item \code{"runs"}, \code{"jepol"}, \code{"cnr"}, \code{"iapesca"}: a port call is the time in port between two voyages of the
@@ -146,11 +150,11 @@ The budget is the most the vessel could have spent in port, so these rules find 
 are not calls. \code{speed_kn = NULL} leaves the two rules out, as was the default until ramb 2026.12.13.3: on a track
 with sparse pings, most port calls are then not found (fishycode plan 090 §7.9; the counts are in NEWS).
 
-\code{min_dwell_h = "valley"} sets the minimum from the data (plan 031, ask a): the candidate calls (every run of
+\code{min_dwell_s = "valley"} sets the minimum from the data (plan 031, ask a): the candidate calls (every run of
 pings inside a port, and every silence that begins within \code{radius_in} of one) are measured by the time budget
 (or by their span and silence, with \code{speed_kn = NULL}), and the minimum is the low point of the density of their
 log lengths between the mode under an hour (pass-throughs) and the mode over two hours (calls). It is returned
-as the attribute \code{min_dwell_h}, and said in a message.
+as the attribute \code{min_dwell_s}, in seconds, and said in a message.
 
 A ping takes the port among those whose \code{radius_out} buffer holds it, preferring one whose
 \code{radius_in} buffer also holds it, then the nearest. Seeds are extended over the contiguous inside pings

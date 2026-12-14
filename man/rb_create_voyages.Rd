@@ -11,8 +11,8 @@ rb_create_voyages(
   min_pings = NULL,
   by_year = TRUE,
   short_pings = 10,
-  min_dur_h = 0.5,
-  max_dur_h = 72,
+  min_dur_s = 0.5 * 3600,
+  max_dur_s = 72 * 3600,
   split = TRUE,
   ports = NULL,
   coast = NULL,
@@ -24,7 +24,9 @@ rb_create_voyages(
   port_id = port_id,
   speed = speed,
   lon = lon,
-  lat = lat
+  lat = lat,
+  min_dur_h = NULL,
+  max_dur_h = NULL
 )
 }
 \arguments{
@@ -45,8 +47,8 @@ numbers have gaps where a short voyage was. Default 10 for \code{"dwell"}, 1 (no
 \item{short_pings}{For \code{"dwell"} and \code{"runs"}: a voyage of fewer pings is labelled \code{short} (with
 \code{min_pings = 1} it is kept, labelled, rather than dropped; fishycode plan 031 §4.7).}
 
-\item{min_dur_h, max_dur_h, split}{For \code{"jepol"}: the minimum and maximum voyage length in hours, and whether
-longer voyages are split.}
+\item{min_dur_s, max_dur_s, split}{For \code{"jepol"}: the minimum and maximum voyage length in seconds (the defaults
+are WKSSFGEO's, half an hour and 72 hours), and whether longer voyages are split.}
 
 \item{ports}{For \code{"cnr"}: an sf object of port polygons with \code{port_id}, for the ports of the voyage
 ends (see above). Without it an end takes its ping's \code{port_id}, and an end with none stays NA. For
@@ -55,8 +57,10 @@ ends (see above). Without it an end takes its ping's \code{port_id}, and an end 
 \item{coast}{For \code{"cnr"}: an sf object of the coastal zone (CNR's: the 3 nautical-mile band closed to
 towed gears), for the joining of voyages split by a silence. Without it they are always joined.}
 
-\item{cnr}{For \code{"cnr"}: a list of settings, any of \code{n_in}, \code{speed_kn}, \code{gap_h}, \code{shift_h}, \code{join_h},
-\code{min_n}, \code{buffer_deg}, \code{reach_m}, \code{n_closest}, \code{distance}; those left out keep CNR's values (above).}
+\item{cnr}{For \code{"cnr"}: a list of settings, any of \code{n_in}, \code{speed_kn}, \code{gap_s}, \code{shift_s}, \code{join_s} (in seconds;
+CNR's own are 4, 1 and 24 hours), \code{min_n}, \code{buffer_deg}, \code{reach_m}, \code{n_closest}, \code{distance}; those left out
+keep CNR's values (above). The old names \code{gap_h}, \code{shift_h} and \code{join_h}, in hours, warn once a session and
+will be removed in the next release.}
 
 \item{iapesca}{For \code{"iapesca"}: a list of settings, any of \code{max_speed_kn}, \code{max_pass}, \code{buf_start_m},
 \code{buf_max_m}, \code{min_stop_s}, \code{crs_m} (an EPSG code of a projected CRS in metres); those left out keep
@@ -67,6 +71,9 @@ time, whole vessels.}
 
 \item{vid, time, port_id, speed, lon, lat}{The ping columns, if named otherwise. \code{port_calls} hold the vessel under
 the pings' name for it, as \code{\link[=rb_create_port_calls]{rb_create_port_calls()}} gives them back, or under \code{vid}.}
+
+\item{min_dur_h, max_dur_h}{Now \code{min_dur_s} and \code{max_dur_s}, in seconds: each old name warns once a session and will
+be removed in the next release.}
 }
 \value{
 One row per voyage: \code{vid}, \code{year} (with \code{by_year}), \code{voyage_id}, \code{voyage_key}, \code{T1}, \code{T2}, \code{port_from},
@@ -94,16 +101,16 @@ nothing, and the sea on either side of it made one voyage).
 \item \code{"runs"}: as \code{"dwell"}, but every run of pings tagged in a port (\code{\link[=rb_flag_ping_port]{rb_flag_ping_port()}}) is a port call,
 however short.
 \item \code{"jepol"}: WKSSFGEO's rule (\code{define_trips_pol()}; see References): a voyage runs from the
-first ping at sea to the first ping back in port; voyages of \code{min_dur_h} hours or less are dropped, and
-with \code{split} one over \code{max_dur_h} hours is cut at its longest gap between pings, repeatedly. A long
+first ping at sea to the first ping back in port; voyages of \code{min_dur_s} or less are dropped, and
+with \code{split} one over \code{max_dur_s} is cut at its longest gap between pings, repeatedly. A long
 voyage with no inside gap of three minutes or more is left whole.
 \item \code{"cnr"}: CNR-IRBIM's trip finder (\code{create_fishing_trip()}, Galdelli et al. 2019), recoded in C++. A
 vessel is in port after \code{n_in} (4) consecutive pings in a port at a mean recorded speed under \code{speed_kn}
-(6 knots). A voyage runs from the last such ping (or the next, if it is over \code{shift_h}, 1 hour, later) to
-the ping before the \code{n_in}-th port ping of the next such run; a silence of over \code{gap_h} (4) hours at sea
+(6 knots). A voyage runs from the last such ping (or the next, if it is over \code{shift_s}, 1 hour, later) to
+the ping before the \code{n_in}-th port ping of the next such run; a silence of over \code{gap_s} (4 hours) at sea
 also ends it, and the next starts at the ping after the silence. Two voyages split by a silence with no
 port at either side of it are joined, unless both ends lie in the \code{coast} zone and together they last
-\code{join_h} (24) hours or more. A voyage end with no port then gets one from \code{ports}: after a silence that
+\code{join_s} (24 hours) or more. A voyage end with no port then gets one from \code{ports}: after a silence that
 was not joined, the closest port; otherwise the port at the voyage's other end if it is among the
 \code{n_closest} (5) closest within \code{reach_m} (50 km), else the closest of those; with none in reach, NA. The
 port of an end is the port whose polygon, grown by \code{buffer_deg} (0.001 degrees, planar, as the R code),

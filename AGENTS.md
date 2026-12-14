@@ -201,7 +201,7 @@ the function takes them. A new exported function that takes a table gets a case 
   fixture: pin the counted difference instead, with the count in the test
   comment and in NEWS.md (the `jepol` block in `test-trip.R` is the model —
   the port was verified against `pre_jepol` (`inst/testdata`), then the off-by-one fix
-  moved 0/2/3 cuts at `max_dur_h` 72/48/24, and the test pins exactly that).
+  moved 0/2/3 cuts at a `max_dur_s` of 72/48/24 hours, and the test pins exactly that).
 - Articles are for package users: they must run against the public API,
   with no local paths, internal (`:::`) calls, or credentials. The six
   developer-note sketches that violated this moved to fishycode

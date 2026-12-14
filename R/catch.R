@@ -19,7 +19,7 @@
 #' trips, 4 for landings. Units are formed within a level; [rb_share_catch()] moves catch up the levels.
 #'
 #' A landing with only a date is given its `end` (the start of the day after it) and no `start`: it then starts
-#' where the vessel's previous event of the same level ends, or `max_days` before its own end. `start_filled`
+#' where the vessel's previous event of the same level ends, or `max_reach_s` before its own end. `start_filled`
 #' marks those.
 #'
 #' @param events A data frame or lazy DuckDB table, one row per interval: the `key` columns, `vid`, `start` and
@@ -29,7 +29,10 @@
 #' @param key The columns that identify an event.
 #' @param match_by Columns that must be equal for events to share a unit, and for a ping to belong to it in
 #'   [rb_share_catch()] (e.g. an ICES rectangle); `NA` in a unit matches any ping.
-#' @param max_days How far back an event with no `start` reaches when the vessel has no earlier event.
+#' @param max_reach_s How far back an event with no `start` reaches when the vessel has no earlier event, in seconds
+#'   (the default is 31 days).
+#' @param max_days Now `max_reach_s`, in seconds: the old name warns once a session and will be removed in the next
+#'   release.
 #' @param vid,start,end The vessel and interval columns.
 #' @return `events` with `start` filled where it was missing, `start_filled`, `unit_id` (integer) and `n_events`
 #'   (the events in the unit): the same type, the same rows.
@@ -51,11 +54,20 @@ rb_add_catch_units <- function(
   events,
   key,
   match_by = NULL,
-  max_days = 31,
+  max_reach_s = 31 * 86400,
   vid = "vid",
   start = "start",
-  end = "end"
+  end = "end",
+  max_days = NULL
 ) {
+  if (!is.null(max_days)) {
+    .rb_renamed_arg("rb_add_catch_units", "max_days", "max_reach_s", "in seconds")
+    max_reach_s <- max_days * 86400
+  }
+  if (!(is.numeric(max_reach_s) && length(max_reach_s) == 1 && !is.na(max_reach_s) && max_reach_s > 0)) {
+    stop("`max_reach_s` must be a number of seconds above 0.", call. = FALSE)
+  }
+  reach <- sprintf("%.17g", max_reach_s)
   .rb_check_input(
     events,
     "rb_add_catch_units",
@@ -84,7 +96,7 @@ rb_add_catch_units <- function(
              CASE WHEN e.{q(start)} IS NULL
                   THEN coalesce(max(e.{q(end)}) OVER (PARTITION BY e.{q(vid)}, e.{q('level')} ORDER BY e.{q(end)}
                                     RANGE BETWEEN UNBOUNDED PRECEDING AND INTERVAL 1 MICROSECOND PRECEDING),
-                                e.{q(end)} - INTERVAL '{max_days}' DAY)
+                                e.{q(end)} - to_seconds(CAST({reach} AS DOUBLE)))
                   ELSE e.{q(start)} END AS {q(start)}),
            e.{q(start)} IS NULL AS start_filled
     FROM ({e_sql}) e),

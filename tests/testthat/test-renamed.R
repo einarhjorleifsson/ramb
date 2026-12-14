@@ -29,19 +29,19 @@ ports <- sf::st_transform(dansk_harbours, 4326) |>
 test_that("the step-1 aliases take the old arguments and give the old result", {
   .rb_reset_renamed()
   # the old names keep the old rules: no time budget
-  calls <- rb_create_port_calls(pings, ports, min_dwell_h = 2, speed_kn = NULL)
+  calls <- rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600, speed_kn = NULL)
   ms <- data.frame(port_id = unique(calls$port_id), min_stay_h = 24)
   expect_warning(
     stays24 <- rb_find_trip_stays(pings, ports, min_stay_h = 2, min_stay = ms),
-    "min_dwell_h"
+    "min_dwell_s"
   )
   expect_equal(
     stays24,
     rb_create_port_calls(
       pings,
       ports,
-      min_dwell_h = 2,
-      min_dwell = dplyr::rename(ms, min_dwell_h = min_stay_h),
+      min_dwell_s = 2 * 3600,
+      min_dwell = data.frame(port_id = ms$port_id, min_dwell_s = ms$min_stay_h * 3600),
       speed_kn = NULL
     ) |>
       dplyr::select(-year, -port_call_id)
@@ -108,5 +108,27 @@ test_that("the other aliases pass through to the new functions", {
       info = old
     )
   }
+  .rb_reset_renamed()
+})
+
+test_that("the port calls' minimum in hours, as argument and as column, warns once and gives the same calls", {
+  .rb_reset_renamed()
+  new <- rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600, speed_kn = NULL)
+  expect_warning(
+    old <- rb_create_port_calls(pings, ports, min_dwell_h = 2, speed_kn = NULL),
+    "min_dwell_s"
+  )
+  expect_identical(old, new)
+  expect_equal(attr(new, "min_dwell_s"), 7200)
+  expect_no_warning(rb_create_port_calls(pings, ports, min_dwell_h = 2, speed_kn = NULL))
+  ms <- data.frame(port_id = unique(new$port_id), min_dwell_s = 24 * 3600)
+  new <- rb_create_port_calls(pings, ports, min_dwell_s = 7200, min_dwell = ms, speed_kn = NULL)
+  expect_lt(nrow(new), nrow(old))
+  ms_h <- data.frame(port_id = ms$port_id, min_dwell_h = 24)
+  expect_warning(
+    old <- rb_create_port_calls(pings, ports, min_dwell_s = 7200, min_dwell = ms_h, speed_kn = NULL),
+    "min_dwell_s"
+  )
+  expect_identical(old, new)
   .rb_reset_renamed()
 })

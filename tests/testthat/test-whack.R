@@ -335,7 +335,7 @@ test_that("the forward filter's compiled core matches the original R loop", {
   time <- as.POSIXct("2020-01-01", tz = "UTC") + sort(sample(1:200000, n))
   lon[100] <- lon[100] + 5 # isolated spike
   lat[500:510] <- lat[500:510] + 3 # an 11-point run
-  time[2000:n] <- time[2000:n] + 5 * 3600 # a >4h gap (tests max_gap_h reset)
+  time[2000:n] <- time[2000:n] + 5 * 3600 # a >4h gap (tests max_gap_s reset)
 
   expect_identical(
     ref_fwd(lon, lat, time),
@@ -387,4 +387,25 @@ test_that("a second report in the same second is judged by its distance", {
   expect_false(any(.rb_whack_forward(d)$whack2))
   d$lon[3] <- d$lon[3] + 0.1 # same second, 5 km away
   expect_equal(which(.rb_whack_forward(d)$whack2), 3L)
+})
+
+test_that("the gap that restarts the forward scan is in seconds, and its old name in hours warns once", {
+  # a jump of 5 degrees that the vessel never comes back from, after a silence of 3 hours
+  d <- data.frame(
+    vid = 1L,
+    time = as.POSIXct("2020-01-01", tz = "UTC") + c(60 * (0:9), 3 * 3600 + 60 * (10:19)),
+    lon = c(rep(-25, 10), rep(-20, 10)) + 0.001 * (0:19),
+    lat = 62
+  )
+  flag <- function(...) rb_flag_ping_impossible(d, method = "forward", ...)$ping_flag
+  # within the default 4 hours the pings after the jump are judged against the last one kept before it
+  expect_true(all(!is.na(flag()[11:20])))
+  # a gap of 2 hours restarts the scan there: nothing is flagged
+  short <- flag(max_gap_s = 2 * 3600)
+  expect_true(all(is.na(short)))
+  .rb_reset_renamed()
+  expect_warning(old <- flag(max_gap_h = 2), "max_gap_s")
+  expect_identical(old, short)
+  expect_no_warning(flag(max_gap_h = 2))
+  .rb_reset_renamed()
 })

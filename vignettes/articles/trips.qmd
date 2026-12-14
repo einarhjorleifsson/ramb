@@ -128,8 +128,8 @@ two of them:
   on [vmstools](https://github.com/nielshintzen/vmstools)' harbour flag,
   [Hintzen et al. 2012](https://doi.org/10.1016/j.fishres.2011.11.007)).
   A voyage runs from the first ping at sea to the first ping back in
-  port; voyages shorter than `min_dur_h` hours are dropped, and voyages
-  longer than `max_dur_h` hours are split at long gaps between pings.
+  port; voyages shorter than `min_dur_s` are dropped, and voyages
+  longer than `max_dur_s` are split at long gaps between pings.
 
 ```{r}
 jepol <- rb_create_voyages(d, method = "jepol")
@@ -235,7 +235,7 @@ this year, the jepol rule five — the difference is one afternoon:
 * **Two mini-voyages** (red): brief out-and-backs the same afternoon,
   at 14:37 and 14:53, each under ten minutes. `"runs"` takes every port
   departure literally and makes them voyages 5 and 6; `"jepol"` drops
-  any voyage shorter than `min_dur_h` (0.5 h), so these pings end up
+  any voyage shorter than `min_dur_s` (half an hour), so these pings end up
   with `trip_basis = "none"`.
 * **One flagged ping** (black): a `"forward"` flag from step 0, set
   aside before cutting, so it takes no part in either rule.

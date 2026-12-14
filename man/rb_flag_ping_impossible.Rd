@@ -10,7 +10,7 @@ rb_flag_ping_impossible(
   ...,
   kn_max = 25,
   min_dt_s = 10,
-  max_gap_h = 4,
+  max_gap_s = 4 * 3600,
   feed = NULL,
   noise_nm = 0.3,
   speed = NULL,
@@ -23,7 +23,8 @@ rb_flag_ping_impossible(
   time = time,
   lon = lon,
   lat = lat,
-  batch_pings = 5e+06
+  batch_pings = 5e+06,
+  max_gap_h = NULL
 )
 }
 \arguments{
@@ -58,7 +59,8 @@ arguments after \code{...} must be named in full, so that a constant here (\code
 
 \item{min_dt_s}{A time step shorter than this counts as this many seconds.}
 
-\item{max_gap_h}{For \code{"clean"} and \code{"forward"}: after a gap longer than this the scan restarts.}
+\item{max_gap_s}{For \code{"clean"} and \code{"forward"}: after a gap longer than this, in seconds (the default is 4
+hours), the scan restarts.}
 
 \item{feed}{The column naming the feed of each ping, for the noise floor \code{noise_nm}. Default \code{NULL}: no
 floor. A ping with no feed (\code{NA}) never takes part in it. Not for \code{"fwdbwd"} and \code{"sequential"}.}
@@ -113,6 +115,9 @@ two part, \code{"larger_side"} borne out in 20 and \code{"both_sides"} in 1.}
 \item{vid, time, lon, lat}{The columns, if named otherwise.}
 
 \item{batch_pings}{For a lazy table: pings per batch.}
+
+\item{max_gap_h}{Now \code{max_gap_s}, in seconds: the old name warns once a session and will be removed in the next
+release.}
 }
 \value{
 \code{x} with \code{ping_flag} and \code{ping_flag_basis} added or updated: the same type, the same rows; with \code{evidence = TRUE}, the evidence columns too. The stage in \code{ping_flag}: \code{"vmask"}, \code{"spike"} and \code{"forward"} (\code{"clean"}),
@@ -161,7 +166,7 @@ to the nearest ping on each side that is \emph{not} flagged (the track that is l
 pings is judged against the pings that stay):
 \code{ping_flag_prev_dt_s}, \code{ping_flag_prev_dist_m} and, with \code{feed}, \code{ping_flag_prev_feed}, and the same
 with \code{next}; and \code{ping_flag_side}, which of the two legs is impossible on the rule above (a leg
-within the noise floor, or longer than \code{max_gap_h}, is not): \code{"prev"}, \code{"next"}, \code{"both"}, or
+within the noise floor, or longer than \code{max_gap_s}, is not): \code{"prev"}, \code{"next"}, \code{"both"}, or
 \code{"none"} when neither is (the flag came from the rms speed or the angle of the ping, or the ping has
 no neighbour on that side). For \code{"local"} a leg is impossible on its own limit, at the local speed the ping was
 judged by, which is \code{ping_flag_speed_kn} (\code{NA} under the fixed limit). The columns are \code{NA} for pings this call

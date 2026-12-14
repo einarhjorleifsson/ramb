@@ -164,7 +164,7 @@ score <- function(found) {
 variants <- list(
   "as iapesca 1.3 (the defaults)" = list(),
   "the first search alone" = list(consolidate = FALSE),
-  "the hour before the haul let in" = list(soak_h = c(0, 240)),
+  "the hour before the haul let in" = list(soak_s = c(0, 240) * 3600),
   "the haul's pings as points" = list(method = "pings"),
   "declared positions" = list(method = "record"),
   "line, else declared positions" = list(method = c("line", "record"))
@@ -196,7 +196,7 @@ bind_rows(res) |>
 - **Drive-in gillnets: the same hour is wrong.** The net is set, the fish
   driven and the net hauled within two hours, so the hour left out holds many
   of the sets: the defaults find 56 of 72, and 70 with the hour let in
-  (`soak_h = c(0, 240)`), as the 2022 rule did.
+  (`soak_s = c(0, 240) * 3600`), as the 2022 rule did.
 - **Sparse tracks: declared positions.** At 10 and 30 minutes many hauls hold
   fewer than two pings, and the default line, which needs two, misses them.
   The haul's pings as points, or its declared start and end where the logbook
@@ -236,7 +236,7 @@ outcome <- function(found) {
 }
 by_default <- outcome(rb_link_record_sets(h_in, p_own, key = "id"))
 by_hour <- outcome(rb_link_record_sets(
-  h_in, p_own, key = "id", soak_h = c(0, 240)
+  h_in, p_own, key = "id", soak_s = c(0, 240) * 3600
 ))
 count(by_default, outcome)
 count(by_hour, outcome)
@@ -358,7 +358,7 @@ sets_map <- function(vessel) {
       line_layer("defaults", "By the defaults", lines_of(found(by_default), d), outcome_colour,
                  info = "Blue: the found set overlaps the labelled one; orange: it does not."),
       line_layer("hour", "The hour before the haul let in", lines_of(found(by_hour), d), outcome_colour,
-                 visible = FALSE, info = "soak_h = c(0, 240).")
+                 visible = FALSE, info = "soak_s = c(0, 240) * 3600.")
     )),
     title = paste("Sets of", d$ds[1], "vessel", vessel),
     view = list(

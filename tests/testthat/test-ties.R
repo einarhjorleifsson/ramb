@@ -16,15 +16,15 @@ test_that("a ping and a good event at one time in two places give the same port 
                           lat = c(64.3, 64.01, 64.01, 64.3))
   events <- tibble::tibble(vid = 1L, time = t0 + 3600 * 3, io = "I", port_id = "b", good = TRUE,
                            lon = -21.39, lat = 64.01)
-  a <- rb_create_port_calls(pings, ti_ports, min_dwell_h = 2, events = events, presence = TRUE)
-  b <- rb_create_port_calls(rev_rows(pings), ti_ports, min_dwell_h = 2, events = events, presence = TRUE)
+  a <- rb_create_port_calls(pings, ti_ports, min_dwell_s = 2 * 3600, events = events, presence = TRUE)
+  b <- rb_create_port_calls(rev_rows(pings), ti_ports, min_dwell_s = 2 * 3600, events = events, presence = TRUE)
   expect_equal(b, a)
   # by position: the ping in port a (lon -21.99) comes before the event in port b (lon -21.39), so a holds the vessel
   # from t0 to t0 + 3 h
   expect_equal(a$port_id, "a")
   expect_equal(a$T_in, t0)
   expect_equal(a$T_out, t0 + 3 * 3600)
-  lz <- dplyr::collect(rb_create_port_calls(as_lazy(rev_rows(pings)), ti_ports, min_dwell_h = 2,
+  lz <- dplyr::collect(rb_create_port_calls(as_lazy(rev_rows(pings)), ti_ports, min_dwell_s = 2 * 3600,
                                             events = as_lazy(events), presence = TRUE))
   expect_equal(nrow(lz), 1)
   expect_equal(lz$T_out, a$T_out)

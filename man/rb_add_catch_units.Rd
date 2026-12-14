@@ -8,10 +8,11 @@ rb_add_catch_units(
   events,
   key,
   match_by = NULL,
-  max_days = 31,
+  max_reach_s = 31 * 86400,
   vid = "vid",
   start = "start",
-  end = "end"
+  end = "end",
+  max_days = NULL
 )
 }
 \arguments{
@@ -25,9 +26,13 @@ rows (a record's set and haul windows). Other columns are kept.}
 \item{match_by}{Columns that must be equal for events to share a unit, and for a ping to belong to it in
 \code{\link[=rb_share_catch]{rb_share_catch()}} (e.g. an ICES rectangle); \code{NA} in a unit matches any ping.}
 
-\item{max_days}{How far back an event with no \code{start} reaches when the vessel has no earlier event.}
+\item{max_reach_s}{How far back an event with no \code{start} reaches when the vessel has no earlier event, in seconds
+(the default is 31 days).}
 
 \item{vid, start, end}{The vessel and interval columns.}
+
+\item{max_days}{Now \code{max_reach_s}, in seconds: the old name warns once a session and will be removed in the next
+release.}
 }
 \value{
 \code{events} with \code{start} filled where it was missing, \code{start_filled}, \code{unit_id} (integer) and \code{n_events}
@@ -46,7 +51,7 @@ day without times are one unit.
 trips, 4 for landings. Units are formed within a level; \code{\link[=rb_share_catch]{rb_share_catch()}} moves catch up the levels.
 
 A landing with only a date is given its \code{end} (the start of the day after it) and no \code{start}: it then starts
-where the vessel's previous event of the same level ends, or \code{max_days} before its own end. \code{start_filled}
+where the vessel's previous event of the same level ends, or \code{max_reach_s} before its own end. \code{start_filled}
 marks those.
 }
 \examples{

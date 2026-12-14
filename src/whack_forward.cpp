@@ -10,7 +10,7 @@
 // but is reproduced deliberately for now: if a single NA lon/lat poisons
 // `prev`, every later point compared against it gets an NA distance, and
 // `ISNAN(d)` (matching the R side's `is.na(d)`) forces flag = TRUE rather than
-// advancing `prev` — so the poisoning cascades until max_gap_h forces a reset.
+// advancing `prev` — so the poisoning cascades until max_gap_s forces a reset.
 // Verified byte-identical against the R implementation on whacks1 and on
 // synthetic stress cases (isolated spikes, runs of 2/3/5, a >4h gap, and an
 // injected NA). Flagged for the maintainer to decide on separately; not

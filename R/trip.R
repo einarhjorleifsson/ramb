@@ -134,7 +134,7 @@
 #' A step-1 builder of the fishing-activity flow: the port calls, the times a vessel spends in port. Port calls
 #' and voyages ([rb_create_voyages()]) are the two halves of a track, and the two functions share their methods.
 #'
-#' * `"dwell"`: a port call is elapsed time at a port, in port for at least a minimum time (`min_dwell_h`), from
+#' * `"dwell"`: a port call is elapsed time at a port, in port for at least a minimum time (`min_dwell_s`), from
 #'   any of three rules on the pings and, optionally, from declared port events (below). [rb_create_voyages()]
 #'   with `method = "dwell"` cuts the track at these port calls.
 #' * `"runs"`, `"jepol"`, `"cnr"`, `"iapesca"`: a port call is the time in port between two voyages of the
@@ -179,11 +179,11 @@
 #' are not calls. `speed_kn = NULL` leaves the two rules out, as was the default until ramb 2026.12.13.3: on a track
 #' with sparse pings, most port calls are then not found (fishycode plan 090 §7.9; the counts are in NEWS).
 #'
-#' `min_dwell_h = "valley"` sets the minimum from the data (plan 031, ask a): the candidate calls (every run of
+#' `min_dwell_s = "valley"` sets the minimum from the data (plan 031, ask a): the candidate calls (every run of
 #' pings inside a port, and every silence that begins within `radius_in` of one) are measured by the time budget
 #' (or by their span and silence, with `speed_kn = NULL`), and the minimum is the low point of the density of their
 #' log lengths between the mode under an hour (pass-throughs) and the mode over two hours (calls). It is returned
-#' as the attribute `min_dwell_h`, and said in a message.
+#' as the attribute `min_dwell_s`, in seconds, and said in a message.
 #'
 #' A ping takes the port among those whose `radius_out` buffer holds it, preferring one whose
 #' `radius_in` buffer also holds it, then the nearest. Seeds are extended over the contiguous inside pings
@@ -196,12 +196,14 @@
 #'   (metres; the departure radius, at least `radius_in`). Required for `"dwell"` and `"iapesca"`, optional for
 #'   `"cnr"`, not used by `"runs"` and `"jepol"` (they read `port_id` on the pings).
 #' @param method `"dwell"`, `"runs"`, `"jepol"`, `"cnr"` or `"iapesca"`.
-#' @param min_dwell_h For `"dwell"`: the minimum time in port, hours, where `min_dwell` has no row for the port;
-#'   or `"valley"`, set from the data (above).
+#' @param min_dwell_s For `"dwell"`: the minimum time in port, in seconds (the default is 4 hours), where `min_dwell`
+#'   has no row for the port; or `"valley"`, set from the data (above).
+#' @param min_dwell_h Now `min_dwell_s`, in seconds, as the column of `min_dwell` is: the old name warns once a
+#'   session and will be removed in the next release.
 #' @param speed_kn For `"dwell"`: the speed of the time budget (above): `"vessel"` (the default) for each vessel's
 #'   own, a speed in knots, or `NULL` for no time budget.
 #' @param speed_fallback_kn For `speed_kn = "vessel"`: the speed of a vessel with too few legs to measure its own.
-#' @param min_dwell For `"dwell"`: optional data frame `port_id`, `min_dwell_h`: a minimum per port.
+#' @param min_dwell For `"dwell"`: optional data frame `port_id`, `min_dwell_s`: a minimum per port, in seconds.
 #' @param radius_in For `"dwell"`: the arrival radius, metres.
 #' @param events For `"dwell"`: optional data frame or lazy table of port events: `vid`, `time`, `io` (`"I"`
 #'   arrival, `"U"` departure), `port_id`, `good` (logical, as [rb_flag_port_event()] adds it), and for `presence`
@@ -230,7 +232,7 @@
 #' @param crs_m For `"dwell"`: a metric CRS for the buffers (EPSG code). The default, 3575, suits the North
 #'   Atlantic.
 #' @param ... For `"runs"`, `"jepol"`, `"cnr"` and `"iapesca"`: arguments of [rb_create_voyages()] (such as
-#'   `min_pings`, `max_dur_h`, `coast`, `cnr`, `iapesca`, or the ping columns `port_id` and `speed`).
+#'   `min_pings`, `max_dur_s`, `coast`, `cnr`, `iapesca`, or the ping columns `port_id` and `speed`).
 #' @param vid,time,lon,lat The ping columns, if named otherwise.
 #'
 #' @return One row per port call: `vid`, `year` (of `T_in`; a port call is not cut at New Year), `port_call_id`
@@ -246,7 +248,7 @@ rb_create_port_calls <- function(
   pings,
   ports = NULL,
   method = c("dwell", "runs", "jepol", "cnr", "iapesca"),
-  min_dwell_h = 4,
+  min_dwell_s = 4 * 3600,
   min_dwell = NULL,
   radius_in = 2000,
   events = NULL,
@@ -260,9 +262,18 @@ rb_create_port_calls <- function(
   vid = vid,
   time = time,
   lon = lon,
-  lat = lat
+  lat = lat,
+  min_dwell_h = NULL
 ) {
   method <- match.arg(method)
+  if (!is.null(min_dwell_h)) {
+    .rb_renamed_arg("rb_create_port_calls", "min_dwell_h", "min_dwell_s", "in seconds")
+    min_dwell_s <- if (is.numeric(min_dwell_h)) min_dwell_h * 3600 else min_dwell_h
+  }
+  if (is.data.frame(min_dwell) && !"min_dwell_s" %in% names(min_dwell) && "min_dwell_h" %in% names(min_dwell)) {
+    .rb_renamed_arg("rb_create_port_calls", "min_dwell$min_dwell_h", "min_dwell$min_dwell_s", "in seconds")
+    min_dwell$min_dwell_s <- min_dwell$min_dwell_h * 3600
+  }
   if ("t_in_window" %in% ...names()) {
     stop(
       "`t_in_window` is now `window`, and keeps the port calls that overlap it, not only those that begin in it. ",
@@ -357,7 +368,7 @@ rb_create_port_calls <- function(
   hg <- if (is.null(min_dwell)) {
     data.frame(port_id = character(0), g_h = numeric(0))
   } else {
-    data.frame(port_id = min_dwell$port_id, g_h = min_dwell$min_dwell_h)
+    data.frame(port_id = min_dwell$port_id, g_h = min_dwell$min_dwell_s / 3600)
   }
   hg_nm <- .rb_register(con, hg, "rb_hg_")
 
@@ -415,10 +426,10 @@ rb_create_port_calls <- function(
       call. = FALSE
     )
   }
-  valley <- identical(min_dwell_h, "valley")
-  if (!valley && !(is.numeric(min_dwell_h) && length(min_dwell_h) == 1)) {
+  valley <- identical(min_dwell_s, "valley")
+  if (!valley && !(is.numeric(min_dwell_s) && length(min_dwell_s) == 1)) {
     stop(
-      "`min_dwell_h` must be a number of hours or \"valley\".",
+      "`min_dwell_s` must be a number of seconds or \"valley\".",
       call. = FALSE
     )
   }
@@ -517,13 +528,18 @@ SELECT epoch(sa.nt - t.time) / 3600 AS h FROM tg t JOIN sa USING (vid, rn) WHERE
 UNION ALL SELECT epoch(t_e - t_s) / 3600 FROM runs"
       )
     }
-    min_dwell_h <- .rb_dwell_valley(DBI::dbGetQuery(con, cand)$h)
+    G <- .rb_dwell_valley(DBI::dbGetQuery(con, cand)$h)
     message(sprintf(
-      "rb_create_port_calls(): min_dwell_h from the data, %.2f h",
-      min_dwell_h
+      "rb_create_port_calls(): min_dwell_s from the data, %.0f s (%.2f h)",
+      G * 3600,
+      G
     ))
   }
-  G <- min_dwell_h
+  # the rules count in hours
+  if (!valley) {
+    G <- min_dwell_s / 3600
+  }
+  G_s <- if (valley) G * 3600 else min_dwell_s
   gmin <- min(c(G, hg$g_h))
 
   budget_seeds <- if (budget) {
@@ -617,25 +633,25 @@ FROM st WHERE %s",
     !!!stats::setNames(rlang::syms("vid"), map[["vid"]])
   )
   if (lazy_in) {
-    attr(out, "min_dwell_h") <- G
+    attr(out, "min_dwell_s") <- G_s
     return(.rb_hold(out))
   }
   out <- dplyr::collect(out)
   .rb_unregister(con)
   out <- .rb_as_given(out[order(out[[map[["vid"]]]], out$T_in), ], pings)
-  attr(out, "min_dwell_h") <- G
+  attr(out, "min_dwell_s") <- G_s
   out
 }
 
-# The minimum dwell from the data (rb_create_port_calls(min_dwell_h = "valley"), plan 031 ask a): the low point of
+# The minimum dwell from the data (rb_create_port_calls(min_dwell_s = "valley"), plan 031 ask a): the low point of
 # the density of the candidate calls' log lengths, between the highest mode under an hour (pass-throughs, the
 # vessel's runs through a port) and the highest mode over two hours (calls). Lengths under a minute or over two
-# days are left out.
+# days are left out. It takes and gives hours.
 .rb_dwell_valley <- function(h) {
   h <- h[is.finite(h) & h > 1 / 60 & h < 48]
   if (length(h) < 50) {
     stop(
-      "Too few candidate port calls to set `min_dwell_h` from the data; give it in hours.",
+      "Too few candidate port calls to set `min_dwell_s` from the data; give it in seconds.",
       call. = FALSE
     )
   }
@@ -644,7 +660,7 @@ FROM st WHERE %s",
   hi <- which(d$x > log10(2))
   if (!length(lo) || !length(hi)) {
     stop(
-      "The candidate port calls show no pass-throughs and calls to set `min_dwell_h` between; give it in hours.",
+      "The candidate port calls show no pass-throughs and calls to set `min_dwell_s` between; give it in seconds.",
       call. = FALSE
     )
   }
@@ -812,8 +828,8 @@ FROM c",
 #' y1 <- pings[t < edge | t == min(t[t >= edge]), ]
 #' y2 <- pings[t >= edge | t == max(t[t < edge]), ]
 #' calls <- rbind(
-#'   rb_create_port_calls(y1, port, min_dwell_h = 2, window = c(min(t), edge)),
-#'   rb_create_port_calls(y2, port, min_dwell_h = 2, window = c(edge, max(t) + 1))
+#'   rb_create_port_calls(y1, port, min_dwell_s = 2 * 3600, window = c(min(t), edge)),
+#'   rb_create_port_calls(y2, port, min_dwell_s = 2 * 3600, window = c(edge, max(t) + 1))
 #' )
 #' calls[, c("port_call_id", "T_in", "T_out")] # two pieces of one port call
 #' rb_merge_port_calls(calls)[, c("port_call_id", "T_in", "T_out")] # as a run on all the pings gives
@@ -1036,16 +1052,16 @@ SELECT *, %s AS rb_year FROM ps",
 #' * `"runs"`: as `"dwell"`, but every run of pings tagged in a port ([rb_flag_ping_port()]) is a port call,
 #'   however short.
 #' * `"jepol"`: WKSSFGEO's rule (`define_trips_pol()`; see References): a voyage runs from the
-#'   first ping at sea to the first ping back in port; voyages of `min_dur_h` hours or less are dropped, and
-#'   with `split` one over `max_dur_h` hours is cut at its longest gap between pings, repeatedly. A long
+#'   first ping at sea to the first ping back in port; voyages of `min_dur_s` or less are dropped, and
+#'   with `split` one over `max_dur_s` is cut at its longest gap between pings, repeatedly. A long
 #'   voyage with no inside gap of three minutes or more is left whole.
 #' * `"cnr"`: CNR-IRBIM's trip finder (`create_fishing_trip()`, Galdelli et al. 2019), recoded in C++. A
 #'   vessel is in port after `n_in` (4) consecutive pings in a port at a mean recorded speed under `speed_kn`
-#'   (6 knots). A voyage runs from the last such ping (or the next, if it is over `shift_h`, 1 hour, later) to
-#'   the ping before the `n_in`-th port ping of the next such run; a silence of over `gap_h` (4) hours at sea
+#'   (6 knots). A voyage runs from the last such ping (or the next, if it is over `shift_s`, 1 hour, later) to
+#'   the ping before the `n_in`-th port ping of the next such run; a silence of over `gap_s` (4 hours) at sea
 #'   also ends it, and the next starts at the ping after the silence. Two voyages split by a silence with no
 #'   port at either side of it are joined, unless both ends lie in the `coast` zone and together they last
-#'   `join_h` (24) hours or more. A voyage end with no port then gets one from `ports`: after a silence that
+#'   `join_s` (24 hours) or more. A voyage end with no port then gets one from `ports`: after a silence that
 #'   was not joined, the closest port; otherwise the port at the voyage's other end if it is among the
 #'   `n_closest` (5) closest within `reach_m` (50 km), else the closest of those; with none in reach, NA. The
 #'   port of an end is the port whose polygon, grown by `buffer_deg` (0.001 degrees, planar, as the R code),
@@ -1080,15 +1096,19 @@ SELECT *, %s AS rb_year FROM ps",
 #' @param by_year Cut voyages at New Year and number them per vessel and year.
 #' @param short_pings For `"dwell"` and `"runs"`: a voyage of fewer pings is labelled `short` (with
 #'   `min_pings = 1` it is kept, labelled, rather than dropped; fishycode plan 031 §4.7).
-#' @param min_dur_h,max_dur_h,split For `"jepol"`: the minimum and maximum voyage length in hours, and whether
-#'   longer voyages are split.
+#' @param min_dur_s,max_dur_s,split For `"jepol"`: the minimum and maximum voyage length in seconds (the defaults
+#'   are WKSSFGEO's, half an hour and 72 hours), and whether longer voyages are split.
+#' @param min_dur_h,max_dur_h Now `min_dur_s` and `max_dur_s`, in seconds: each old name warns once a session and will
+#'   be removed in the next release.
 #' @param ports For `"cnr"`: an sf object of port polygons with `port_id`, for the ports of the voyage
 #'   ends (see above). Without it an end takes its ping's `port_id`, and an end with none stays NA. For
 #'   `"iapesca"`, required: the harbours whose buffer marks the pings in port.
 #' @param coast For `"cnr"`: an sf object of the coastal zone (CNR's: the 3 nautical-mile band closed to
 #'   towed gears), for the joining of voyages split by a silence. Without it they are always joined.
-#' @param cnr For `"cnr"`: a list of settings, any of `n_in`, `speed_kn`, `gap_h`, `shift_h`, `join_h`,
-#'   `min_n`, `buffer_deg`, `reach_m`, `n_closest`, `distance`; those left out keep CNR's values (above).
+#' @param cnr For `"cnr"`: a list of settings, any of `n_in`, `speed_kn`, `gap_s`, `shift_s`, `join_s` (in seconds;
+#'   CNR's own are 4, 1 and 24 hours), `min_n`, `buffer_deg`, `reach_m`, `n_closest`, `distance`; those left out
+#'   keep CNR's values (above). The old names `gap_h`, `shift_h` and `join_h`, in hours, warn once a session and
+#'   will be removed in the next release.
 #' @param iapesca For `"iapesca"`: a list of settings, any of `max_speed_kn`, `max_pass`, `buf_start_m`,
 #'   `buf_max_m`, `min_stop_s`, `crs_m` (an EPSG code of a projected CRS in metres); those left out keep
 #'   iapesca's values (above).
@@ -1137,8 +1157,8 @@ rb_create_voyages <- function(
   min_pings = NULL,
   by_year = TRUE,
   short_pings = 10,
-  min_dur_h = 0.5,
-  max_dur_h = 72,
+  min_dur_s = 0.5 * 3600,
+  max_dur_s = 72 * 3600,
   split = TRUE,
   ports = NULL,
   coast = NULL,
@@ -1150,9 +1170,19 @@ rb_create_voyages <- function(
   port_id = port_id,
   speed = speed,
   lon = lon,
-  lat = lat
+  lat = lat,
+  min_dur_h = NULL,
+  max_dur_h = NULL
 ) {
   method <- match.arg(method)
+  if (!is.null(min_dur_h)) {
+    .rb_renamed_arg("rb_create_voyages", "min_dur_h", "min_dur_s", "in seconds")
+    min_dur_s <- min_dur_h * 3600
+  }
+  if (!is.null(max_dur_h)) {
+    .rb_renamed_arg("rb_create_voyages", "max_dur_h", "max_dur_s", "in seconds")
+    max_dur_s <- max_dur_h * 3600
+  }
   .rb_check_input(
     pings,
     "rb_create_voyages",
@@ -1247,8 +1277,9 @@ rb_create_voyages <- function(
       map,
       min_pings,
       by_year,
-      min_dur_h,
-      max_dur_h,
+      # WKSSFGEO's rule counts in hours
+      min_dur_s / 3600,
+      max_dur_s / 3600,
       split,
       batch_pings
     )))
@@ -2096,15 +2127,24 @@ FROM ({tr_sql}) t LEFT JOIN c USING ({kq})"
   par <- list(
     n_in = 4L,
     speed_kn = 6,
-    gap_h = 4,
-    shift_h = 1,
-    join_h = 24,
+    gap_s = 4 * 3600,
+    shift_s = 3600,
+    join_s = 24 * 3600,
     min_n = 10L,
     buffer_deg = 0.001,
     reach_m = 50000,
     n_closest = 5L,
     distance = "geodesic"
   )
+  # the old names, in hours, for one release
+  for (o in intersect(names(cnr), c("gap_h", "shift_h", "join_h"))) {
+    n <- sub("_h$", "_s", o)
+    .rb_renamed_arg("rb_create_voyages", paste0("cnr$", o), paste0("cnr$", n), "in seconds")
+    if (is.null(cnr[[n]])) {
+      cnr[[n]] <- cnr[[o]] * 3600
+    }
+    cnr[[o]] <- NULL
+  }
   bad <- setdiff(names(cnr), names(par))
   if (length(bad)) {
     stop(
@@ -2249,8 +2289,8 @@ FROM ({tr_sql}) t LEFT JOIN c USING ({kq})"
     as.numeric(d$speed),
     as.integer(par$n_in),
     par$speed_kn,
-    par$gap_h,
-    par$shift_h,
+    par$gap_s / 3600,
+    par$shift_s / 3600,
     as.integer(par$min_n)
   )
   if (!nrow(cut)) {
@@ -2277,7 +2317,7 @@ FROM ({tr_sql}) t LEFT JOIN c USING ({kq})"
     .rb_cnr_coast(d$lon[cut$s], d$lat[cut$s], coast),
     .rb_cnr_coast(d$lon[cut$e], d$lat[cut$e], coast),
     tm,
-    par$join_h
+    par$join_s / 3600
   )
   if (!is.null(P)) {
     # after a silence that was not joined, each side the closest port
@@ -2793,7 +2833,8 @@ rb_pad_harbour <- function(voyage_id, port_id) {
 #' @param port_trip,port_landing The port columns, or `NULL`. Steps with `port = TRUE` need both.
 #' @param steps The cascade: a data frame with `name`, `dt_days` (how far apart the trip's end date and the
 #'   landing date may be) and `port` (whether the ports must agree), in the order tried.
-#' @param since_previous_days `NULL`, or the last step's reach in days (e.g. 14).
+#' @param since_previous_days `NULL`, or the last step's reach in days (e.g. 14): a count of days between two dates,
+#'   as `steps`' `dt_days` is, not a length of time.
 #' @param vid,T2,date The columns.
 #' @return One row per link: the trip key, the landing key, `vid`, `match_type`, `dt_days` (the landing date minus
 #'   the trip's end date), `n_trips` (trips on the landing) and `n_landings` (landings on the trip). In the

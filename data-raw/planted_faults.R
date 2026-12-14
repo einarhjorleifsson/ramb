@@ -29,7 +29,7 @@
 #     near_copy     a ping repeated in its own feed a second later, 1-5 m away: not wrong, a copy
 #     tie           a second feed reporting the same second 0.2-2 km away: that one wrong, the first kept
 #     first_after_gap  the track's first ping, or the first after a gap of over 4 h, moved 0.2-100 km: the anchor a
-#                   forward scan starts from (rb_flag_ping_impossible()'s max_gap_h), whatever the fishing
+#                   forward scan starts from (rb_flag_ping_impossible()'s max_gap_s), whatever the fishing
 #
 # Every row's `fishing` and `gear` are the expert's for the vessel at the row's time (the base ping nearest in time),
 # so a copy stamped elsewhere takes the label of where it is stamped. `planted_m` is how far a wrong ping is from where

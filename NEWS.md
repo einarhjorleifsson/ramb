@@ -1,3 +1,24 @@
+# ramb 2026.12.14.1
+
+- Changed: every length of time a user gives is now in seconds, under a name ending `_s`, as most already were
+  (`min_dt_s`, `window_s`). The seven left are renamed, each default the same length as before:
+
+  - `rb_flag_ping_impossible(max_gap_h = 4)` is `max_gap_s = 4 * 3600`;
+  - `rb_create_port_calls(min_dwell_h = 4)` is `min_dwell_s = 4 * 3600`, the column of its `min_dwell` table is
+    `min_dwell_s`, and the minimum it used, returned as an attribute, is `min_dwell_s` in seconds;
+  - `rb_create_voyages(min_dur_h = 0.5, max_dur_h = 72)` are `min_dur_s = 0.5 * 3600` and `max_dur_s = 72 * 3600`;
+  - its `cnr` settings `gap_h`, `shift_h` and `join_h` (4, 1 and 24 hours) are `gap_s`, `shift_s` and `join_s`;
+  - `rb_link_record_sets(soak_h = c(1, 240))` is `soak_s = c(1, 240) * 3600`;
+  - `rb_add_catch_units(max_days = 31)` is `max_reach_s = 31 * 86400`.
+
+  Each old name still works in this release: it warns once a session, is read in its old unit and gives the same
+  result. A ported method's documentation gives its original's value beside the seconds. What ramb returns keeps
+  its field's unit (`soak_h` of `rb_link_record_sets()`, effort in hours). `rb_link_trip_landings()` keeps
+  `since_previous_days` and the `dt_days` of its `steps`: they count days between two dates, not a length of time.
+  `_min` is no unit: in ramb it means a minimum (`speed_min`, `unit_min`).
+- To fix a call: multiply hours by 3600 and days by 86400, and take the new name. The articles on trips and on sets
+  use the new names; they are rendered again at the next build of the site.
+
 # ramb 2026.12.14
 
 - New: `rb_thin_ping()` keeps fewer pings of each vessel for a plot or a first look at a long track, on a data frame

@@ -68,8 +68,8 @@ edge <- as.POSIXct("2025-01-01", tz = "UTC")
 y1 <- pings[t < edge | t == min(t[t >= edge]), ]
 y2 <- pings[t >= edge | t == max(t[t < edge]), ]
 calls <- rbind(
-  rb_create_port_calls(y1, port, min_dwell_h = 2, window = c(min(t), edge)),
-  rb_create_port_calls(y2, port, min_dwell_h = 2, window = c(edge, max(t) + 1))
+  rb_create_port_calls(y1, port, min_dwell_s = 2 * 3600, window = c(min(t), edge)),
+  rb_create_port_calls(y2, port, min_dwell_s = 2 * 3600, window = c(edge, max(t) + 1))
 )
 calls[, c("port_call_id", "T_in", "T_out")] # two pieces of one port call
 rb_merge_port_calls(calls)[, c("port_call_id", "T_in", "T_out")] # as a run on all the pings gives

@@ -18,7 +18,7 @@
 # Forward-only speed filter (in-memory, O(n)). Compares each ping against the
 # last *retained* ping rather than the immediate predecessor, so it catches
 # consecutive clusters that .rb_whack_fwdbwd misses. The reference resets
-# unconditionally when the time gap exceeds max_gap_h. A time step shorter
+# unconditionally when the time gap exceeds max_gap_s. A time step shorter
 # than min_dt_s counts as min_dt_s.
 #
 # One option, off by default (rb_flag_ping_impossible()): noise_m, with a `.rb_feed` column (an integer
@@ -34,7 +34,7 @@
 .rb_whack_forward <- function(
   x,
   kn_max = 25,
-  max_gap_h = 4,
+  max_gap_s = 4 * 3600,
   min_dt_s = 10,
   noise_m = 0,
   anchor = "kept",
@@ -42,7 +42,7 @@
   detour_m = 50
 ) {
   ms_max <- kn_max * 0.514444
-  max_gap_sec <- max_gap_h * 3600
+  max_gap_sec <- max_gap_s
 
   # Compiled core (src/whack_forward.cpp) — ~1000x the R for-loop this
   # replaced (2026-09-23), same algorithm, verified byte-identical against it
@@ -321,7 +321,7 @@
 .whack_clean_df <- function(
   x,
   kn_max = 25,
-  max_gap_h = 4,
+  max_gap_s = 4 * 3600,
   min_dt_s = 10,
   noise_m = 0,
   anchor = "kept",
@@ -341,7 +341,7 @@
   fwd <- .rb_whack_forward(
     out[!s1, ],
     kn_max = kn_max,
-    max_gap_h = max_gap_h,
+    max_gap_s = max_gap_s,
     min_dt_s = min_dt_s,
     noise_m = noise_m,
     anchor = anchor,
@@ -443,7 +443,7 @@
   x,
   kn_max = 25,
   min_dt_s = 10,
-  max_gap_h = 4,
+  max_gap_s = 4 * 3600,
   noise_m = 0,
   k = 5,
   factor = 1.5,
@@ -483,7 +483,7 @@
     te,
     own,
     min_dt_s,
-    max_gap_h * 3600,
+    max_gap_s,
     as.integer(k),
     factor,
     margin_kn * 0.514444,

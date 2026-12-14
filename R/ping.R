@@ -648,7 +648,7 @@ rb_flag_ping_duplicate <- function(
 #'   pings is judged against the pings that stay):
 #'   `ping_flag_prev_dt_s`, `ping_flag_prev_dist_m` and, with `feed`, `ping_flag_prev_feed`, and the same
 #'   with `next`; and `ping_flag_side`, which of the two legs is impossible on the rule above (a leg
-#'   within the noise floor, or longer than `max_gap_h`, is not): `"prev"`, `"next"`, `"both"`, or
+#'   within the noise floor, or longer than `max_gap_s`, is not): `"prev"`, `"next"`, `"both"`, or
 #'   `"none"` when neither is (the flag came from the rms speed or the angle of the ping, or the ping has
 #'   no neighbour on that side). For `"local"` a leg is impossible on its own limit, at the local speed the ping was
 #'   judged by, which is `ping_flag_speed_kn` (`NA` under the fixed limit). The columns are `NA` for pings this call
@@ -675,7 +675,10 @@ rb_flag_ping_duplicate <- function(
 #'     equals `"forward"` at 30 times its time.
 #' @param kn_max Speed threshold, knots: the fixed limit (for `"local"`, where no recorded speed is near).
 #' @param min_dt_s A time step shorter than this counts as this many seconds.
-#' @param max_gap_h For `"clean"` and `"forward"`: after a gap longer than this the scan restarts.
+#' @param max_gap_s For `"clean"` and `"forward"`: after a gap longer than this, in seconds (the default is 4
+#'   hours), the scan restarts.
+#' @param max_gap_h Now `max_gap_s`, in seconds: the old name warns once a session and will be removed in the next
+#'   release.
 #' @param ... Passed to the method (`k`, `factor`, `margin_kn` and `margin_m` for `"local"`; `ang`, `distlim` for
 #'   `"clean"`'s first stage); with `anchor = "vote"`, its constants `vote_n` (5 pings) and `detour_m` (50 m). The
 #'   arguments after `...` must be named in full, so that a constant here (`k`) is never taken for `kn_max`.
@@ -761,7 +764,7 @@ rb_flag_ping_impossible <- function(
   ...,
   kn_max = 25,
   min_dt_s = 10,
-  max_gap_h = 4,
+  max_gap_s = 4 * 3600,
   feed = NULL,
   noise_nm = 0.3,
   speed = NULL,
@@ -774,8 +777,13 @@ rb_flag_ping_impossible <- function(
   time = time,
   lon = lon,
   lat = lat,
-  batch_pings = 5e6
+  batch_pings = 5e6,
+  max_gap_h = NULL
 ) {
+  if (!is.null(max_gap_h)) {
+    .rb_renamed_arg("rb_flag_ping_impossible", "max_gap_h", "max_gap_s", "in seconds")
+    max_gap_s <- max_gap_h * 3600
+  }
   feed_quo <- rlang::enquo(feed)
   has_feed <- !rlang::quo_is_null(feed_quo)
   speed_quo <- rlang::enquo(speed)
@@ -968,7 +976,7 @@ rb_flag_ping_impossible <- function(
             list(
               s,
               kn_max = kn_max,
-              max_gap_h = max_gap_h,
+              max_gap_s = max_gap_s,
               min_dt_s = min_dt_s,
               noise_m = noise_m,
               anchor = anchor
@@ -995,7 +1003,7 @@ rb_flag_ping_impossible <- function(
             list(
               s,
               kn_max = kn_max,
-              max_gap_h = max_gap_h,
+              max_gap_s = max_gap_s,
               min_dt_s = min_dt_s,
               noise_m = noise_m,
               anchor = anchor
@@ -1016,7 +1024,7 @@ rb_flag_ping_impossible <- function(
               s,
               kn_max = kn_max,
               min_dt_s = min_dt_s,
-              max_gap_h = max_gap_h,
+              max_gap_s = max_gap_s,
               noise_m = noise_m,
               anchor = anchor,
               local_speed = local_speed
@@ -1075,7 +1083,7 @@ rb_flag_ping_impossible <- function(
         new,
         kn_max = kn_max,
         min_dt_s = min_dt_s,
-        max_gap_h = max_gap_h,
+        max_gap_s = max_gap_s,
         noise_m = noise_m,
         has_feed = has_feed,
         local = if (local) .rb_local_limits(dots),
@@ -1199,7 +1207,7 @@ rb_flag_ping_impossible <- function(
 # The legs are the audit trail of a flag, and are measured on the track that is left, so a run of flagged
 # pings is judged against the pings that stay, not against each other. `ping_flag_side` names the side(s)
 # whose leg is impossible on the rule of the call: faster than kn_max on a step of at least min_dt_s, not
-# longer than max_gap_h (where the forward scan restarts), and not inside the noise floor between feeds.
+# longer than max_gap_s (where the forward scan restarts), and not inside the noise floor between feeds.
 .rb_evidence_cols <- function(has_feed, local = FALSE) {
   c(
     "ping_flag_side",
@@ -1229,7 +1237,7 @@ rb_flag_ping_impossible <- function(
   new,
   kn_max,
   min_dt_s,
-  max_gap_h,
+  max_gap_s,
   noise_m,
   has_feed,
   local = NULL,
@@ -1302,7 +1310,7 @@ rb_flag_ping_impossible <- function(
     }
     bad <- ok &
       !is.na(dist) &
-      dt <= max_gap_h * 3600 &
+      dt <= max_gap_s &
       too_far &
       !in_noise
     list(dt = dt, dist = dist, feed = fj, bad = bad)

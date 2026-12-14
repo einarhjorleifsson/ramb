@@ -15,11 +15,11 @@ ports <- sf::st_transform(dansk_harbours, 4326) |>
   dplyr::mutate(port_id = as.character(SI_HARB))
 
 test_that("a data frame and a lazy table give the same port calls", {
-  a <- rb_create_port_calls(pings, ports, min_dwell_h = 2)
+  a <- rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600)
   b <- dplyr::collect(rb_create_port_calls(
     as_lazy(pings),
     ports,
-    min_dwell_h = 2
+    min_dwell_s = 2 * 3600
   ))
   b <- b[order(b$vid, b$T_in), ]
   expect_gt(nrow(a), 0)
@@ -49,10 +49,10 @@ test_that("a data frame and a lazy table give the same port calls", {
 })
 
 test_that("the window keeps the port calls that overlap it; a longer minimum gives fewer", {
-  a <- rb_create_port_calls(pings, ports, min_dwell_h = 2)
+  a <- rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600)
   w <- range(a$T_in)
   w <- c(w[1], w[1] + (w[2] - w[1]) / 2)
-  b <- rb_create_port_calls(pings, ports, min_dwell_h = 2, window = w)
+  b <- rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600, window = w)
   expect_true(all(b$T_out >= w[1] & b$T_in < w[2]))
   overlap <- a[a$T_out >= w[1] & a$T_in < w[2], ]
   expect_equal(nrow(b), nrow(overlap))
@@ -63,13 +63,13 @@ test_that("the window keeps the port calls that overlap it; a longer minimum giv
   b2 <- rb_create_port_calls(
     pings,
     ports,
-    min_dwell_h = 2,
+    min_dwell_s = 2 * 3600,
     window = c(w[2], max(a$T_out) + 1)
   )
   expect_equal(nrow(cut), sum(b2$T_in < w[2]))
-  ms <- data.frame(port_id = unique(a$port_id), min_dwell_h = 24)
+  ms <- data.frame(port_id = unique(a$port_id), min_dwell_s = 24 * 3600)
   expect_lte(
-    nrow(rb_create_port_calls(pings, ports, min_dwell_h = 2, min_dwell = ms)),
+    nrow(rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600, min_dwell = ms)),
     nrow(a)
   )
   # the window's old name says what changed; a window must be two times in order
@@ -81,11 +81,11 @@ test_that("the window keeps the port calls that overlap it; a longer minimum giv
   expect_error(rb_create_port_calls(pings, ports, window = w[1]), "`window`")
   d <- as.Date(c("2024-01-01", "2024-02-01"))
   expect_equal(
-    rb_create_port_calls(pings, ports, min_dwell_h = 2, window = d),
+    rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600, window = d),
     rb_create_port_calls(
       pings,
       ports,
-      min_dwell_h = 2,
+      min_dwell_s = 2 * 3600,
       window = as.POSIXct(d, tz = "UTC")
     )
   )
@@ -160,14 +160,14 @@ test_that("chunks merged give the port calls of the whole series: in port over N
   # without the time budget; with it, the next test
   ny <- as.POSIXct("2025-01-01", tz = "UTC")
   p <- in_port("2024-12-20", "2025-01-10")
-  whole <- rb_create_port_calls(p, sq, min_dwell_h = 2, speed_kn = NULL)
+  whole <- rb_create_port_calls(p, sq, min_dwell_s = 2 * 3600, speed_kn = NULL)
   expect_equal(nrow(whole), 1)
-  by_year <- chunked(p, sq, ny, min_dwell_h = 2, speed_kn = NULL)
+  by_year <- chunked(p, sq, ny, min_dwell_s = 2 * 3600, speed_kn = NULL)
   expect_equal(as.data.frame(by_year), as.data.frame(whole), ignore_attr = TRUE)
   # a port call over two edges (laid up for a year), and the lazy route
   p2 <- in_port("2024-06-01", "2025-08-01", step = 360, vid = 2L)
-  whole2 <- rb_create_port_calls(p2, sq, min_dwell_h = 2, speed_kn = NULL)
-  m2 <- chunked(p2, sq, ny + c(-90, 0, 90) * 86400, min_dwell_h = 2, speed_kn = NULL)
+  whole2 <- rb_create_port_calls(p2, sq, min_dwell_s = 2 * 3600, speed_kn = NULL)
+  m2 <- chunked(p2, sq, ny + c(-90, 0, 90) * 86400, min_dwell_s = 2 * 3600, speed_kn = NULL)
   expect_equal(as.data.frame(m2), as.data.frame(whole2), ignore_attr = TRUE)
   # silent through a whole chunk: the padding is the last ping before it and the first after, wherever they lie
   p4 <- in_port("2023-12-20", "2025-02-10")
@@ -175,12 +175,12 @@ test_that("chunks merged give the port calls of the whole series: in port over N
     p4$time < as.POSIXct("2023-12-23", tz = "UTC") |
       p4$time > as.POSIXct("2025-02-01", tz = "UTC"),
   ]
-  whole4 <- rb_create_port_calls(p4, sq, min_dwell_h = 2, speed_kn = NULL)
+  whole4 <- rb_create_port_calls(p4, sq, min_dwell_s = 2 * 3600, speed_kn = NULL)
   m4 <- chunked(
     p4,
     sq,
     as.POSIXct(c("2024-01-01", "2025-01-01"), tz = "UTC"),
-    min_dwell_h = 2,
+    min_dwell_s = 2 * 3600,
     speed_kn = NULL
   )
   expect_equal(nrow(whole4), 1)
@@ -189,7 +189,7 @@ test_that("chunks merged give the port calls of the whole series: in port over N
     p2,
     sq,
     ny + c(-90, 0, 90) * 86400,
-    min_dwell_h = 2,
+    min_dwell_s = 2 * 3600,
     speed_kn = NULL,
     lazy = TRUE
   ))
@@ -206,8 +206,8 @@ test_that("chunks merged give the port calls of the whole series: in port over N
     p$time < as.POSIXct("2024-12-21", tz = "UTC") |
       p$time > as.POSIXct("2025-01-09", tz = "UTC"),
   ]
-  whole3 <- rb_create_port_calls(quiet, sq, min_dwell_h = 2, speed_kn = NULL, events = ev)
-  m3 <- chunked(quiet, sq, ny, min_dwell_h = 2, speed_kn = NULL, events = ev)
+  whole3 <- rb_create_port_calls(quiet, sq, min_dwell_s = 2 * 3600, speed_kn = NULL, events = ev)
+  m3 <- chunked(quiet, sq, ny, min_dwell_s = 2 * 3600, speed_kn = NULL, events = ev)
   expect_equal(as.data.frame(m3), as.data.frame(whole3), ignore_attr = TRUE)
   expect_equal(m3$rule, "event_pair")
   expect_equal(m3$evidence, "event_pair+tag_span+tag_then_gap")
@@ -216,8 +216,8 @@ test_that("chunks merged give the port calls of the whole series: in port over N
 test_that("chunks with the time budget: the same call at the same times, less of its evidence, and one call missed", {
   ny <- as.POSIXct("2025-01-01", tz = "UTC")
   p <- in_port("2024-12-20", "2025-01-10")
-  whole <- rb_create_port_calls(p, sq, min_dwell_h = 2)
-  by_year <- chunked(p, sq, ny, min_dwell_h = 2)
+  whole <- rb_create_port_calls(p, sq, min_dwell_s = 2 * 3600)
+  by_year <- chunked(p, sq, ny, min_dwell_s = 2 * 3600)
   same <- c("vid", "port_id", "T_in", "T_out", "rule")
   expect_equal(
     as.data.frame(by_year)[same],
@@ -247,17 +247,17 @@ test_that("chunks with the time budget: the same call at the same times, less of
     lat = 64.05,
     lon = c(-21.8, -21.95, -21.95, -21.8)
   )
-  w <- rb_create_port_calls(short, sq, min_dwell_h = 2)
+  w <- rb_create_port_calls(short, sq, min_dwell_s = 2 * 3600)
   expect_equal(w$rule, "span_budget")
-  expect_equal(nrow(chunked(short, sq, ny, min_dwell_h = 2)), 0)
+  expect_equal(nrow(chunked(short, sq, ny, min_dwell_s = 2 * 3600)), 0)
 })
 
 test_that("the piece of a call too short for its own chunk is not seen there: under the minimum dwell", {
   ny <- as.POSIXct("2025-01-01", tz = "UTC")
   # in port from 23:10 every ten minutes: the chunk before sees 50 minutes, the chunk after begins at 23:50
   p <- in_port("2024-12-31 23:10", "2025-01-03", step = 10)
-  whole <- rb_create_port_calls(p, sq, min_dwell_h = 2)
-  m <- chunked(p, sq, ny, min_dwell_h = 2)
+  whole <- rb_create_port_calls(p, sq, min_dwell_s = 2 * 3600)
+  m <- chunked(p, sq, ny, min_dwell_s = 2 * 3600)
   expect_equal(nrow(m), 1)
   expect_equal(m$T_out, whole$T_out)
   expect_equal(m$T_in, as.POSIXct("2024-12-31 23:50", tz = "UTC"))
@@ -265,17 +265,17 @@ test_that("the piece of a call too short for its own chunk is not seen there: un
 })
 
 test_that("chunks of the Danish tracks merged give the port calls of one run", {
-  a <- rb_create_port_calls(pings, ports, min_dwell_h = 2)
+  a <- rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600)
   edges <- as.POSIXct(
     stats::quantile(as.numeric(pings$time), c(0.25, 0.5, 0.75)),
     tz = "UTC"
   )
-  m <- chunked(pings, ports, edges, min_dwell_h = 2)
+  m <- chunked(pings, ports, edges, min_dwell_s = 2 * 3600)
   expect_equal(as.data.frame(m), as.data.frame(a), ignore_attr = TRUE)
 })
 
 test_that("merging is idempotent, keeps the columns it has, and refuses calls with no times", {
-  a <- rb_create_port_calls(pings, ports, min_dwell_h = 2)
+  a <- rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600)
   expect_equal(
     as.data.frame(rb_merge_port_calls(a)),
     as.data.frame(a),
@@ -340,9 +340,9 @@ pings <- dansk |>
   dplyr::slice_head(n = 20000, by = vid)
 ports <- sf::st_transform(dansk_harbours, 4326) |>
   dplyr::mutate(port_id = as.character(SI_HARB))
-calls <- rb_create_port_calls(pings, ports, min_dwell_h = 2)
+calls <- rb_create_port_calls(pings, ports, min_dwell_s = 2 * 3600)
 
-# The time budget (speed_kn) and the minimum from the data (min_dwell_h = "valley"): fishycode plan 031 §4.1.
+# The time budget (speed_kn) and the minimum from the data (min_dwell_s = "valley"): fishycode plan 031 §4.1.
 budget_tracks <- local({
   sq <- sf::st_sfc(
     sf::st_polygon(list(rbind(
@@ -395,24 +395,24 @@ test_that("the time budget finds the calls that sparse pings hide, and none at s
   p <- budget_tracks$pings
   ports <- budget_tracks$ports
   expect_equal(
-    nrow(rb_create_port_calls(p, ports, min_dwell_h = 2, speed_kn = NULL)),
+    nrow(rb_create_port_calls(p, ports, min_dwell_s = 2 * 3600, speed_kn = NULL)),
     0
   )
-  b <- rb_create_port_calls(p, ports, min_dwell_h = 2, speed_kn = 6)
+  b <- rb_create_port_calls(p, ports, min_dwell_s = 2 * 3600, speed_kn = 6)
   expect_equal(b$vid, c(1L, 2L))
   expect_equal(b$rule, c("gap_budget", "span_budget"))
-  expect_equal(attr(b, "min_dwell_h"), 2)
+  expect_equal(attr(b, "min_dwell_s"), 2 * 3600)
   # each vessel's own speed: these tracks have too few legs, so the fallback, 6 knots
-  v <- rb_create_port_calls(p, ports, min_dwell_h = 2, speed_kn = "vessel")
+  v <- rb_create_port_calls(p, ports, min_dwell_s = 2 * 3600, speed_kn = "vessel")
   expect_equal(as.data.frame(v), as.data.frame(b), ignore_attr = TRUE)
   # a slower vessel needs longer to sail in and out: at 1 knot, the 5 h silence leaves too little
   expect_equal(
-    rb_create_port_calls(p, ports, min_dwell_h = 2, speed_kn = 1)$vid,
+    rb_create_port_calls(p, ports, min_dwell_s = 2 * 3600, speed_kn = 1)$vid,
     integer(0)
   )
   expect_error(rb_create_port_calls(p, ports, speed_kn = "fast"), "speed_kn")
   # each vessel's own speed is the default; the old name, rb_find_trip_stays(), keeps the old rules
-  d <- rb_create_port_calls(p, ports, min_dwell_h = 2)
+  d <- rb_create_port_calls(p, ports, min_dwell_s = 2 * 3600)
   expect_equal(as.data.frame(d), as.data.frame(v), ignore_attr = TRUE)
   .rb_reset_renamed()
   expect_equal(
@@ -425,13 +425,13 @@ test_that("the time budget: a data frame and a lazy table give the same port cal
   a <- rb_create_port_calls(
     budget_tracks$pings,
     budget_tracks$ports,
-    min_dwell_h = 2,
+    min_dwell_s = 2 * 3600,
     speed_kn = 6
   )
   b <- dplyr::collect(rb_create_port_calls(
     as_lazy(budget_tracks$pings),
     budget_tracks$ports,
-    min_dwell_h = 2,
+    min_dwell_s = 2 * 3600,
     speed_kn = 6
   ))
   b <- b[order(b$vid, b$T_in), ]
@@ -450,7 +450,7 @@ test_that("the minimum from the data lies between pass-throughs and calls", {
   expect_error(.rb_dwell_valley(1:10), "Too few")
   # two vessels give too few candidate calls; all fourteen Danish vessels give a minimum of about an hour
   expect_error(
-    rb_create_port_calls(pings, ports, min_dwell_h = "valley"),
+    rb_create_port_calls(pings, ports, min_dwell_s = "valley"),
     "Too few"
   )
   all14 <- data.frame(
@@ -462,14 +462,14 @@ test_that("the minimum from the data lies between pass-throughs and calls", {
   a <- suppressMessages(rb_create_port_calls(
     all14,
     ports,
-    min_dwell_h = "valley"
+    min_dwell_s = "valley"
   ))
-  expect_gt(attr(a, "min_dwell_h"), 0.5)
-  expect_lt(attr(a, "min_dwell_h"), 2)
-  expect_gte(nrow(a), nrow(rb_create_port_calls(all14, ports, min_dwell_h = 2)))
+  expect_gt(attr(a, "min_dwell_s"), 0.5 * 3600)
+  expect_lt(attr(a, "min_dwell_s"), 2 * 3600)
+  expect_gte(nrow(a), nrow(rb_create_port_calls(all14, ports, min_dwell_s = 2 * 3600)))
   expect_error(
-    rb_create_port_calls(pings, ports, min_dwell_h = "long"),
-    "min_dwell_h"
+    rb_create_port_calls(pings, ports, min_dwell_s = "long"),
+    "min_dwell_s"
   )
 })
 
@@ -478,7 +478,7 @@ test_that("voyages are labelled short and open, and with min_pings = 1 none is d
   calls <- rb_create_port_calls(
     p,
     budget_tracks$ports,
-    min_dwell_h = 2,
+    min_dwell_s = 2 * 3600,
     speed_kn = 6
   )
   v <- rb_create_voyages(p, port_calls = calls, min_pings = 1, by_year = FALSE)
@@ -590,9 +590,9 @@ same_partition <- function(a, b) {
 
 test_that("method jepol reproduces rb_trip_jepol() except at the fixed off-by-one cut", {
   # The fixtures pin the old function, which cut a split voyage one ping before its longest
-  # gap. The 2026-10-12 fix moves only those cuts: on dansk none at max_dur_h = 72, two at 48
+  # gap. The 2026-10-12 fix moves only those cuts: on dansk none at max_dur_s of 72 hours, two at 48
   # and three at 24; no voyage is gained or lost. At 24 the moved cut also re-times two
-  # segments across the min_dur_h threshold, flipping two pings' at-sea status. Compare ping
+  # segments across the min_dur_s threshold, flipping two pings' at-sea status. Compare ping
   # sets per voyage, not id labels (voyage numbers shift after a moved cut).
   class_sets <- function(id) {
     lapply(split(tagged$rid, id), sort)
@@ -609,13 +609,13 @@ test_that("method jepol reproduces rb_trip_jepol() except at the fixed off-by-on
       tagged,
       method = "jepol",
       by_year = FALSE,
-      max_dur_h = md
+      max_dur_s = md * 3600
     ))
     a <- rb_add_voyages(tagged, v, by_year = FALSE)
     a <- a[order(a$rid), ]
     old_id <- old[[paste0("jepol_", md)]]
     new_id <- ifelse(is.na(a$voyage_id), NA, paste(a$vid, a$voyage_id))
-    # at-sea status changes only where the moved cut crosses the min_dur_h threshold
+    # at-sea status changes only where the moved cut crosses the min_dur_s threshold
     expect_equal(
       sum(is.na(old_id) != is.na(new_id)),
       c("72" = 0, "48" = 0, "24" = 2)[as.character(md)],
@@ -635,7 +635,7 @@ test_that("method jepol reproduces rb_trip_jepol() except at the fixed off-by-on
     tagged,
     method = "jepol",
     by_year = FALSE,
-    max_dur_h = 12,
+    max_dur_s = 12 * 3600,
     split = FALSE
   )
   a <- rb_add_voyages(tagged, v, by_year = FALSE)
@@ -655,8 +655,18 @@ test_that("method jepol splits a long voyage at its longest gap", {
     time = base + c(-1, 0, 1, 2, 12, 13, 14, 15) * 3600,
     port_id = c("h", NA, NA, NA, NA, NA, NA, "h")
   )
-  v <- rb_create_voyages(d, method = "jepol", by_year = FALSE, max_dur_h = 5)
+  v <- rb_create_voyages(d, method = "jepol", by_year = FALSE, max_dur_s = 5 * 3600)
   expect_equal(nrow(v), 2)
+  # the old names, in hours, warn once each and give the same voyages
+  .rb_reset_renamed()
+  w <- capture_warnings(
+    v_h <- rb_create_voyages(d, method = "jepol", by_year = FALSE, min_dur_h = 0.5, max_dur_h = 5)
+  )
+  expect_length(w, 2)
+  expect_match(w, "in seconds")
+  expect_identical(v_h, v)
+  expect_no_warning(rb_create_voyages(d, method = "jepol", by_year = FALSE, max_dur_h = 5))
+  .rb_reset_renamed()
   # the cut falls at the gap: the first voyage ends at hour 2, the second starts at hour 12
   expect_equal(v$T2[1], base + 2 * 3600)
   expect_equal(v$T1[2], base + 12 * 3600)
@@ -981,6 +991,28 @@ test_that("method cnr gives the R function's trips and ports on its Italian trac
     lat = latitude
   )
   expect_equal(w, v)
+  # a silence of 2 hours ends a voyage: in seconds, and under the old name in hours, which warns
+  cut <- function(cnr) {
+    rb_create_voyages(
+      p,
+      method = "cnr",
+      ports = d$hp,
+      by_year = FALSE,
+      cnr = cnr,
+      vid = MMSI,
+      time = datetime,
+      lon = longitude,
+      lat = latitude
+    )
+  }
+  .rb_reset_renamed()
+  new <- cut(list(gap_s = 2 * 3600))
+  expect_warning(old <- cut(list(gap_h = 2)), "gap_s")
+  expect_identical(old, new)
+  ws <- capture_warnings(same <- cut(list(gap_h = 4, shift_h = 1, join_h = 24)))
+  expect_length(ws, 2)
+  expect_equal(same, v)
+  .rb_reset_renamed()
 })
 
 test_that("method cnr: parquet read lazily, in batches, gives the data frame's voyages", {
@@ -1347,8 +1379,8 @@ calls_between <- function(v, p, vid = "vid", time = "time") {
 
 test_that("port calls of runs and jepol lie between the method's voyages, a split at sea makes none", {
   for (m in c("runs", "jepol")) {
-    v <- rb_create_voyages(tagged, method = m, by_year = FALSE, max_dur_h = 24)
-    pc <- rb_create_port_calls(tagged, method = m, max_dur_h = 24)
+    v <- rb_create_voyages(tagged, method = m, by_year = FALSE, max_dur_s = 24 * 3600)
+    pc <- rb_create_port_calls(tagged, method = m, max_dur_s = 24 * 3600)
     expect_gt(nrow(pc), 0)
     expect_true(all(
       pc$rule == m & pc$evidence == m & pc$basis == "reconstructed"
@@ -1366,16 +1398,16 @@ test_that("port calls of runs and jepol lie between the method's voyages, a spli
     rownames(got) <- NULL
     expect_equal(got, want[, names(got)], ignore_attr = TRUE, info = m)
   }
-  # jepol splits voyages over max_dur_h at sea: those cuts have no port at either end, so fewer port calls
+  # jepol splits voyages over max_dur_s at sea: those cuts have no port at either end, so fewer port calls
   # than gaps between voyages
   v <- rb_create_voyages(
     tagged,
     method = "jepol",
     by_year = FALSE,
-    max_dur_h = 24
+    max_dur_s = 24 * 3600
   )
   gaps <- nrow(v) - length(unique(v$vid))
-  pj <- rb_create_port_calls(tagged, method = "jepol", max_dur_h = 24)
+  pj <- rb_create_port_calls(tagged, method = "jepol", max_dur_s = 24 * 3600)
   expect_lt(sum(is.na(pj$edge)), gaps)
 })
 

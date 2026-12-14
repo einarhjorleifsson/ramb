@@ -828,10 +828,10 @@ rb_create_record_pings <- function(
 #'   then `lat`); with `trip`, pings with no trip are left out, as iapesca's track holds trips only;
 #' * one buffer serves all a vessel's hauls: `buffer_m[1]` metres, widened 10 m at a time until every haul's line
 #'   has a ping within it that is not a hauling one (at any time), or `buffer_m[2]` is reached;
-#' * a haul's candidates are the pings within the buffer of its line, more than `soak_h[1]` and less than
-#'   `soak_h[2]` hours before the haul starts, in the haul's trip (that of its first ping, else of the vessel's
-#'   last ping before it) or one of the `floor(soak_h[2] / 24) + 1` trips before it (at least 2) that started less
-#'   than `soak_h[2]` hours before the haul's trip did;
+#' * a haul's candidates are the pings within the buffer of its line, more than `soak_s[1]` and less than
+#'   `soak_s[2]` seconds before the haul starts, in the haul's trip (that of its first ping, else of the vessel's
+#'   last ping before it) or one of the trips before it, one more than the whole days in `soak_s[2]` (at least 2),
+#'   that started less than `soak_s[2]` seconds before the haul's trip did;
 #' * a pass is a run of candidates that follow each other in the vessel's track. It scores its rank in time among
 #'   the haul's passes over their number (the latest scores 1), plus its length along the track (from its second
 #'   ping on; a pass of one ping, the step to it), at most the line's length, over the longest pass's, plus, with
@@ -844,7 +844,7 @@ rb_create_record_pings <- function(
 #'   speed was kept, are trimmed as iapesca's `CleanSkewness()` does (from the skewed end, in steps of 1 % of
 #'   the range, while the skewness exceeds 0.5 and at least 30 values and over 80 % of them remain). A haul whose
 #'   soak lies outside the kept soaks' range, or whose speed was trimmed or is missing, is searched again with that
-#'   range for `soak_h` (the number of trips back stays). Where the second search finds nothing, the haul keeps
+#'   range for `soak_s` (the number of trips back stays). Where the second search finds nothing, the haul keeps
 #'   what the first found.
 #'
 #' Hauls are not paired one to one with sets: a set hauled in parts serves several hauls. Distances are on
@@ -857,8 +857,9 @@ rb_create_record_pings <- function(
 #'   when they are named.
 #' @param key The columns that identify a haul.
 #' @param method Where the haul's line comes from: `"line"`, `"pings"` or `"record"`, or several, tried in order.
-#' @param soak_h The hours before a haul's start within which its set lies, both ends excluded (iapesca's
-#'   `tol.soaktime`, 1 to 240).
+#' @param soak_s The time before a haul's start within which its set lies, in seconds, both ends excluded (the
+#'   default is iapesca's `tol.soaktime`, 1 to 240 hours).
+#' @param soak_h Now `soak_s`, in seconds: the old name warns once a session and will be removed in the next release.
 #' @param buffer_m The smallest and largest buffer, metres (iapesca's `buffer.min` and `buffer.max`, 330 and 550).
 #' @param consolidate Whether hauls with an outlying soak or set speed are searched again (iapesca's
 #'   `Consolidate`).
@@ -893,7 +894,7 @@ rb_link_record_sets <- function(
   pings,
   key,
   method = "line",
-  soak_h = c(1, 240),
+  soak_s = c(1, 240) * 3600,
   buffer_m = c(330, 550),
   consolidate = TRUE,
   trip = NULL,
@@ -903,8 +904,13 @@ rb_link_record_sets <- function(
   lon1 = "lon1",
   lat1 = "lat1",
   lon2 = "lon2",
-  lat2 = "lat2"
+  lat2 = "lat2",
+  soak_h = NULL
 ) {
+  if (!is.null(soak_h)) {
+    .rb_renamed_arg("rb_link_record_sets", "soak_h", "soak_s", "in seconds")
+    soak_s <- soak_h * 3600
+  }
   methods <- c("pings", "line", "record")
   if (
     !is.character(method) ||
@@ -918,11 +924,11 @@ rb_link_record_sets <- function(
     )
   }
   stopifnot(
-    is.numeric(soak_h),
-    length(soak_h) == 2,
-    !anyNA(soak_h),
-    soak_h[1] >= 0,
-    soak_h[2] > soak_h[1],
+    is.numeric(soak_s),
+    length(soak_s) == 2,
+    !anyNA(soak_s),
+    soak_s[1] >= 0,
+    soak_s[2] > soak_s[1],
     is.numeric(buffer_m),
     length(buffer_m) == 2,
     !anyNA(buffer_m),
@@ -964,7 +970,9 @@ rb_link_record_sets <- function(
   k_max <- ceiling((buffer_m[2] - b_lo) / 10)
   cap <- b_lo + 10 * k_max
   step <- b_lo / 10
-  n_back <- max(2, floor(soak_h[2] / 24) + 1)
+  # the search counts in hours, as iapesca does
+  soak <- soak_s / 3600
+  n_back <- max(2, floor(soak[2] / 24) + 1)
   num <- function(x) sprintf("%.17g", x)
   trip_sql <- if (is.null(trip)) "0" else sprintf("p.%s", q(trip))
   set_sql <- if (is.null(setting)) {
@@ -1152,7 +1160,7 @@ rb_link_record_sets <- function(
   first <- .rb_temp_table(
     con,
     search(.rb_fill(
-      "(SELECT {kh}, {num(soak_h[1])} AS lo, {num(soak_h[2])} AS hi FROM {hm} WHERE set_method IS NOT NULL)"
+      "(SELECT {kh}, {num(soak[1])} AS lo, {num(soak[2])} AS hi FROM {hm} WHERE set_method IS NOT NULL)"
     ))
   )
   second <- NULL

@@ -599,15 +599,21 @@ test_that("sets: the hour before the haul is left out; a pass scores its latenes
   expect_equal(s$n_set_pings, 16)
   # with that hour let in, the run in is the later pass (1 against 0.5), but the set is 25 times as long
   # (1 against 0.04): the set wins
-  s0 <- rb_link_record_sets(hauls, pings, key = "id", soak_h = c(0, 240))
+  s0 <- rb_link_record_sets(hauls, pings, key = "id", soak_s = c(0, 240) * 3600)
   expect_equal(s0$set_start, t0)
+  # the old name, in hours, warns once and gives the same set
+  .rb_reset_renamed()
+  expect_warning(s_h <- rb_link_record_sets(hauls, pings, key = "id", soak_h = c(0, 240)), "soak_s")
+  expect_identical(s_h, s0)
+  expect_no_warning(rb_link_record_sets(hauls, pings, key = "id", soak_h = c(0, 240)))
+  .rb_reset_renamed()
   # the run in labelled as setting gets 1 more and the set 0: the run in wins
   pl <- dplyr::mutate(pings, set = time >= t1 - 180 & time < t1)
   s1 <- rb_link_record_sets(
     hauls,
     pl,
     key = "id",
-    soak_h = c(0, 240),
+    soak_s = c(0, 240) * 3600,
     setting = "set"
   )
   expect_equal(s1$set_start, t1 - 180)
@@ -617,7 +623,7 @@ test_that("sets: the hour before the haul is left out; a pass scores its latenes
     hauls,
     dplyr::mutate(pings, set = TRUE),
     key = "id",
-    soak_h = c(0, 240),
+    soak_s = c(0, 240) * 3600,
     setting = "set"
   )
   expect_equal(s2$set_start, t0)
@@ -625,7 +631,7 @@ test_that("sets: the hour before the haul is left out; a pass scores its latenes
     as_lazy(hauls),
     as_lazy(pl),
     key = "id",
-    soak_h = c(0, 240),
+    soak_s = c(0, 240) * 3600,
     setting = "set"
   ))
   expect_equal(l$set_start, t1 - 180)
@@ -663,13 +669,13 @@ test_that("sets: a vessel's hauls share one buffer; a set is sought in the haul'
   expect_equal(tr$set_start, c(t0, NA))
   expect_equal(tr$set_trip, c(1, NA))
   # a window to 47.9 h holds the pass's last three pings, but trip 1 started 48 h before trip 2: no set
-  w <- rb_link_record_sets(hauls, pings, key = "id", soak_h = c(1, 47.9))
+  w <- rb_link_record_sets(hauls, pings, key = "id", soak_s = c(1, 47.9) * 3600)
   expect_equal(w$set_start, c(t0 + 420, NA))
   wt <- rb_link_record_sets(
     hauls,
     pings,
     key = "id",
-    soak_h = c(1, 47.9),
+    soak_s = c(1, 47.9) * 3600,
     trip = "trip"
   )
   expect_equal(wt$set_basis, c("none", "none"))

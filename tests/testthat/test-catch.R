@@ -72,7 +72,16 @@ test_that("units: overlapping events of a level merge, a shared key joins window
   expect_equal(u$n_events[u$id == "d1"], 2)
   expect_false(uid("haul") == uid("d1")) # another level
   expect_false(uid("r1") == uid("r2")) # another rectangle
-  expect_equal(u$start[u$id == "L"], h(48) - 31 * 86400) # no earlier landing: max_days back
+  expect_equal(u$start[u$id == "L"], h(48) - 31 * 86400) # no earlier landing: max_reach_s back
+  u2 <- rb_add_catch_units(events, key = "id", match_by = "rect", max_reach_s = 36 * 3600)
+  expect_equal(u2$start[u2$id == "L"], h(12))
+  # the old name, in days, warns once and gives the same units
+  .rb_reset_renamed()
+  expect_warning(u_d <- rb_add_catch_units(events, key = "id", match_by = "rect", max_days = 31), "max_reach_s")
+  expect_identical(u_d, u)
+  expect_no_warning(rb_add_catch_units(events, key = "id", match_by = "rect", max_days = 31))
+  .rb_reset_renamed()
+  expect_error(rb_add_catch_units(events, key = "id", max_reach_s = 0), "max_reach_s")
   expect_true(u$start_filled[u$id == "L"])
   l <- dplyr::collect(rb_add_catch_units(
     as_lazy(events),

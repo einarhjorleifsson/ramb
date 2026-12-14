@@ -89,7 +89,7 @@
 #'   function.
 #' @param t_in_window Now `window`, which keeps the port calls that overlap it (since 2026.11.01.1), not only those
 #'   that begin in it.
-#' @param min_stay_h,min_stay Now `min_dwell_h` and `min_dwell` (with a column `min_dwell_h`).
+#' @param min_stay_h,min_stay Now `min_dwell_s` and `min_dwell` (with a column `min_dwell_s`), in seconds.
 #' @param stays Now `port_calls`.
 #' @param stay Now `port_call`.
 #' @param method As in the new function, where `"stays"` is now `"dwell"`.
@@ -117,16 +117,17 @@ rb_find_trip_stays <- function(
   .rb_renamed(
     "rb_find_trip_stays",
     "rb_create_port_calls",
-    "`min_stay_h` is now `min_dwell_h`"
+    "`min_stay_h` is now `min_dwell_s`, in seconds"
   )
   if (!is.null(min_stay)) {
-    min_stay <- dplyr::rename(min_stay, min_dwell_h = min_stay_h)
+    min_stay$min_dwell_s <- min_stay$min_stay_h * 3600
+    min_stay$min_stay_h <- NULL
   }
   out <- rb_create_port_calls(
     pings,
     ports,
     method = "dwell",
-    min_dwell_h = min_stay_h,
+    min_dwell_s = if (is.numeric(min_stay_h)) min_stay_h * 3600 else min_stay_h,
     min_dwell = min_stay,
     radius_in = radius_in,
     events = events,

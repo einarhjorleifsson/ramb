@@ -244,7 +244,7 @@ etiquette_cases <- local({
   dk_calls <- rb_create_port_calls(
     dk[names(dk) != ".rid"],
     dk_ports,
-    min_dwell_h = 2
+    min_dwell_s = 2 * 3600
   )
   # the same port calls made in two chunks, each padded with the other's edge ping, for rb_merge_port_calls()
   dk_chunk_calls <- local({
@@ -263,13 +263,13 @@ etiquette_cases <- local({
       rb_create_port_calls(
         a,
         dk_ports,
-        min_dwell_h = 2,
+        min_dwell_s = 2 * 3600,
         window = c(min(d$time), edge)
       ),
       rb_create_port_calls(
         b,
         dk_ports,
-        min_dwell_h = 2,
+        min_dwell_s = 2 * 3600,
         window = c(edge, max(d$time) + 1)
       )
     ))
@@ -914,7 +914,7 @@ etiquette_cases <- local({
       fn = "rb_create_port_calls",
       main = "pings",
       args = function() {
-        list(pings = fresh(dk), ports = fresh(dk_ports), min_dwell_h = 2)
+        list(pings = fresh(dk), ports = fresh(dk_ports), min_dwell_s = 2 * 3600)
       },
       shape = "new",
       lazy = TRUE,

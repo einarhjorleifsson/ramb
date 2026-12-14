@@ -9,7 +9,7 @@ rb_link_record_sets(
   pings,
   key,
   method = "line",
-  soak_h = c(1, 240),
+  soak_s = c(1, 240) * 3600,
   buffer_m = c(330, 550),
   consolidate = TRUE,
   trip = NULL,
@@ -19,7 +19,8 @@ rb_link_record_sets(
   lon1 = "lon1",
   lat1 = "lat1",
   lon2 = "lon2",
-  lat2 = "lat2"
+  lat2 = "lat2",
+  soak_h = NULL
 )
 }
 \arguments{
@@ -33,8 +34,8 @@ when they are named.}
 
 \item{method}{Where the haul's line comes from: \code{"line"}, \code{"pings"} or \code{"record"}, or several, tried in order.}
 
-\item{soak_h}{The hours before a haul's start within which its set lies, both ends excluded (iapesca's
-\code{tol.soaktime}, 1 to 240).}
+\item{soak_s}{The time before a haul's start within which its set lies, in seconds, both ends excluded (the
+default is iapesca's \code{tol.soaktime}, 1 to 240 hours).}
 
 \item{buffer_m}{The smallest and largest buffer, metres (iapesca's \code{buffer.min} and \code{buffer.max}, 330 and 550).}
 
@@ -49,6 +50,8 @@ pings are then one trip.}
 \item{start, end}{The haul's window columns.}
 
 \item{lon1, lat1, lon2, lat2}{The haul's declared start and end positions, for \code{method = "record"}.}
+
+\item{soak_h}{Now \code{soak_s}, in seconds: the old name warns once a session and will be removed in the next release.}
 }
 \value{
 One row per haul: the key, \code{vid}, \code{set_start} and \code{set_end}, \code{soak_h} (the haul's end minus
@@ -76,10 +79,10 @@ same time in one trip only the first is kept (iapesca: the first in input order;
 then \code{lat}); with \code{trip}, pings with no trip are left out, as iapesca's track holds trips only;
 \item one buffer serves all a vessel's hauls: \code{buffer_m[1]} metres, widened 10 m at a time until every haul's line
 has a ping within it that is not a hauling one (at any time), or \code{buffer_m[2]} is reached;
-\item a haul's candidates are the pings within the buffer of its line, more than \code{soak_h[1]} and less than
-\code{soak_h[2]} hours before the haul starts, in the haul's trip (that of its first ping, else of the vessel's
-last ping before it) or one of the \code{floor(soak_h[2] / 24) + 1} trips before it (at least 2) that started less
-than \code{soak_h[2]} hours before the haul's trip did;
+\item a haul's candidates are the pings within the buffer of its line, more than \code{soak_s[1]} and less than
+\code{soak_s[2]} seconds before the haul starts, in the haul's trip (that of its first ping, else of the vessel's
+last ping before it) or one of the trips before it, one more than the whole days in \code{soak_s[2]} (at least 2),
+that started less than \code{soak_s[2]} seconds before the haul's trip did;
 \item a pass is a run of candidates that follow each other in the vessel's track. It scores its rank in time among
 the haul's passes over their number (the latest scores 1), plus its length along the track (from its second
 ping on; a pass of one ping, the step to it), at most the line's length, over the longest pass's, plus, with
@@ -92,7 +95,7 @@ trip's first);
 speed was kept, are trimmed as iapesca's \code{CleanSkewness()} does (from the skewed end, in steps of 1 \% of
 the range, while the skewness exceeds 0.5 and at least 30 values and over 80 \% of them remain). A haul whose
 soak lies outside the kept soaks' range, or whose speed was trimmed or is missing, is searched again with that
-range for \code{soak_h} (the number of trips back stays). Where the second search finds nothing, the haul keeps
+range for \code{soak_s} (the number of trips back stays). Where the second search finds nothing, the haul keeps
 what the first found.
 }
 

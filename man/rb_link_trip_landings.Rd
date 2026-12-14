@@ -32,7 +32,8 @@ optionally the arrival port.}
 \item{steps}{The cascade: a data frame with \code{name}, \code{dt_days} (how far apart the trip's end date and the
 landing date may be) and \code{port} (whether the ports must agree), in the order tried.}
 
-\item{since_previous_days}{\code{NULL}, or the last step's reach in days (e.g. 14).}
+\item{since_previous_days}{\code{NULL}, or the last step's reach in days (e.g. 14): a count of days between two dates,
+as \code{steps}' \code{dt_days} is, not a length of time.}
 
 \item{vid, T2, date}{The columns.}
 }
