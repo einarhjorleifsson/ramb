@@ -1,3 +1,13 @@
+# ramb 2026.12.15
+
+- New: `rb_create_record_windows(trip = , trip_start = , trip_end = )` places a record that has a date and no usable
+  time by its trip, where the trip's span is known (its voyage from the track, say), in place of its whole day. Such
+  records of a vessel on one trip share the span by nearest date: the cut between two dates is midway between the end
+  of the earlier day and the start of the later, the first window opens at the trip's start and the last closes at
+  its end. The window stays a `day` window, with `win_basis = "reconstructed"`, and `win_opened_by` and
+  `win_closed_by` say what each end is (`"trip"` or `"date"`). A record with no trip, or whose date gets no part of
+  its trip, keeps its day. With `trip = NULL`, the default, every such record gets its day, as before.
+
 # ramb 2026.12.14.1
 
 - Changed: every length of time a user gives is now in seconds, under a name ending `_s`, as most already were

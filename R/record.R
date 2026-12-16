@@ -93,8 +93,9 @@ rb_limit_record_duration <- function(
 #' gear: one `jig` window (`t1`-`t4`). A record that gets none of these gets its whole `date` (`day`).
 #'
 #' `win_basis` says where each window came from: `recorded` (both ends are logbook times), `derived` (one end
-#' from `duration_m`), `synthesised` (an assumed length, or the whole day) or `capped` (a tow, haul or jig whose
-#' end passed the vessel's next window and was cut back to it).
+#' from `duration_m`), `synthesised` (an assumed length, or the whole day), `reconstructed` (a `day` window drawn
+#' from the record's trip, below) or `capped` (a tow, haul or jig whose end passed the vessel's next window and
+#' was cut back to it).
 #'
 #' A ping belongs to at most one record, so the windows of a vessel other than `day` never overlap. Windows are
 #' half-open, `[w_start, w_end)`. They are put in order by start, then end, then record; on a full tie the
@@ -112,18 +113,33 @@ rb_limit_record_duration <- function(
 #' key. The typical haul
 #' is the median recorded haul of the gear, used only where at least `min_hauls` are recorded.
 #'
+#' With `trip`, a record that would get its whole day is placed by its trip instead: a span of time that holds the
+#' record, from `trip_start` to `trip_end`, such as its voyage from the track. Such records of a vessel on one trip
+#' share the span by nearest date. The cut between two of their dates is midway between the end of the earlier day
+#' and the start of the later, which is midnight for days that follow each other; the first date's window opens at
+#' the trip's start and the last closes at its end. The window stays a `day` window, with `win_basis =
+#' "reconstructed"`, and `win_opened_by` and `win_closed_by` say what each end is: `"trip"` or `"date"`. A record
+#' with no trip, or whose date gets no part of its trip, keeps its whole day.
+#'
 #' @param records A data frame or lazy DuckDB table, one row per record: the `key` columns, `vid`, `gear`,
 #'   `gear_class` (`towed`, `static` or `jigged`), `set_max_min` (the set length, minutes), `t1`-`t4`,
 #'   `duration_m` and `date`. `gear_class` and `set_max_min` come from the gear rules. Other columns are kept.
 #' @param key The columns that identify a record.
 #' @param min_hauls Recorded hauls a gear needs before its median haul is used.
+#' @param trip The columns of `records` that identify a record's trip, or `NULL` (the default): a record with no
+#'   usable time then gets its whole day. The trip may be a voyage of [rb_create_voyages()] that
+#'   [rb_link_trip_voyages()] linked to the record's trip.
+#' @param trip_start,trip_end The columns with the trip's start and end; read only with `trip`.
 #' @return The windows: the record's columns (without `date`), `phase`, `w_start`, `w_end`, `win_basis`,
 #'   `win_closed_by`, `win_opened_by`, `n_events` and `events` (which of `t1`-`t4` the record has).
 #' @export
 rb_create_record_windows <- function(
   records,
   key = c(".sid", "schema"),
-  min_hauls = 50
+  min_hauls = 50,
+  trip = NULL,
+  trip_start = "trip_start",
+  trip_end = "trip_end"
 ) {
   need <- c(
     key,
@@ -138,6 +154,16 @@ rb_create_record_windows <- function(
     "duration_m",
     "date"
   )
+  if (!is.null(trip)) {
+    one <- function(x) is.character(x) && length(x) == 1 && !is.na(x)
+    if (!is.character(trip) || !length(trip) || anyNA(trip)) {
+      stop("trip names the columns that identify a record's trip, or is NULL.", call. = FALSE)
+    }
+    if (!one(trip_start) || !one(trip_end)) {
+      stop("trip_start and trip_end each name one column.", call. = FALSE)
+    }
+    need <- c(need, trip, trip_start, trip_end)
+  }
   miss <- setdiff(need, colnames(records))
   if (length(miss)) {
     stop("records lacks: ", paste(miss, collapse = ", "), call. = FALSE)
@@ -152,6 +178,57 @@ rb_create_record_windows <- function(
     paste(sprintf("%s.%s = %s.%s", a, k, b, k), collapse = " AND ")
   }
   mins <- function(x) sprintf("to_minutes(CAST(round(%s) AS BIGINT))", x)
+  # the window of a record with no usable time: its whole day, or with `trip` its trip's part nearest its date
+  day_sql <- if (is.null(trip)) {
+    .rb_fill(
+      "dayw AS (
+    SELECT b.*, 'day' AS phase, b.d AS w_start, b.d + INTERVAL 1 DAY AS w_end, 'synthesised' AS win_basis
+    FROM b WHERE NOT EXISTS (SELECT 1 FROM named n WHERE {k_eq('n', 'b')}))"
+    )
+  } else {
+    tq <- .rb_q(con, trip)
+    t_bare <- paste(tq, collapse = ", ")
+    t_list <- function(a) paste(sprintf("%s.%s", a, tq), collapse = ", ")
+    t_eq <- function(a, b) paste(sprintf("%s.%s = %s.%s", a, tq, b, tq), collapse = " AND ")
+    t_known <- paste(sprintf("%s IS NOT NULL", tq), collapse = " AND ")
+    ts <- .rb_q(con, trip_start)
+    te <- .rb_q(con, trip_end)
+    # midway between the end of day `a` and the start of day `b`
+    cut <- function(a, b) {
+      half <- sprintf("to_seconds(CAST(epoch(%s - (%s + INTERVAL 1 DAY)) / 2 AS BIGINT))", b, a)
+      sprintf("%s + INTERVAL 1 DAY + %s", a, half)
+    }
+    .rb_fill(
+      "day0 AS (SELECT b.* FROM b WHERE NOT EXISTS (SELECT 1 FROM named n WHERE {k_eq('n', 'b')})),
+  -- a trip's span, and the dates of the vessel's records on it that have a date only
+  tsp AS (
+    SELECT vid, {t_bare}, min({ts}) AS rb_t1, max({te}) AS rb_t2 FROM day0
+    WHERE {t_known} AND {ts} IS NOT NULL AND {te} IS NOT NULL
+    GROUP BY vid, {t_bare} HAVING max({te}) > min({ts})),
+  tdt AS (
+    SELECT q.*, lag(rb_d) OVER w AS rb_dp, lead(rb_d) OVER w AS rb_dn
+    FROM (SELECT DISTINCT b.vid, {t_list('b')}, CAST(b.d AS TIMESTAMP) AS rb_d
+          FROM day0 b JOIN tsp s ON s.vid = b.vid AND {t_eq('s', 'b')}) q
+    WINDOW w AS (PARTITION BY vid, {t_bare} ORDER BY rb_d)),
+  tw AS (
+    SELECT t.vid, {t_list('t')}, t.rb_d, s.rb_t1, s.rb_t2,
+      CASE WHEN t.rb_dp IS NULL THEN s.rb_t1
+           ELSE greatest(s.rb_t1, {cut('t.rb_dp', 't.rb_d')}) END AS rb_lo,
+      CASE WHEN t.rb_dn IS NULL THEN s.rb_t2
+           ELSE least(s.rb_t2, {cut('t.rb_d', 't.rb_dn')}) END AS rb_hi
+    FROM tdt t JOIN tsp s ON s.vid = t.vid AND {t_eq('s', 't')}),
+  dayw AS (
+    SELECT b.*, 'day' AS phase,
+      CASE WHEN w.rb_hi > w.rb_lo THEN w.rb_lo ELSE b.d END AS w_start,
+      CASE WHEN w.rb_hi > w.rb_lo THEN w.rb_hi ELSE b.d + INTERVAL 1 DAY END AS w_end,
+      CASE WHEN w.rb_hi > w.rb_lo THEN 'reconstructed' ELSE 'synthesised' END AS win_basis,
+      CASE WHEN w.rb_hi > w.rb_lo
+           THEN CASE WHEN w.rb_hi = w.rb_t2 THEN 'trip' ELSE 'date' END END AS win_closed_by,
+      CASE WHEN w.rb_hi > w.rb_lo
+           THEN CASE WHEN w.rb_lo = w.rb_t1 THEN 'trip' ELSE 'date' END END AS win_opened_by
+    FROM day0 b LEFT JOIN tw w ON w.vid = b.vid AND {t_eq('w', 'b')} AND w.rb_d = CAST(b.d AS TIMESTAMP))"
+    )
+  }
   sql <- .rb_fill(
     "
   WITH b0 AS ({in_sql}),
@@ -202,9 +279,7 @@ rb_create_record_windows <- function(
     SELECT * FROM haul WHERE w_start IS NOT NULL UNION ALL BY NAME
     SELECT * FROM st_set                          UNION ALL BY NAME
     SELECT * FROM jig  WHERE w_start IS NOT NULL),
-  dayw AS (
-    SELECT b.*, 'day' AS phase, b.d AS w_start, b.d + INTERVAL 1 DAY AS w_end, 'synthesised' AS win_basis
-    FROM b WHERE NOT EXISTS (SELECT 1 FROM named n WHERE {k_eq('n', 'b')})),
+  {day_sql},
   -- one order per vessel with no ties; the record with the lower key comes last, and so keeps a shared window
   o AS (SELECT *, row_number() OVER (PARTITION BY vid ORDER BY w_start, w_end, {k_desc}, phase) AS rb_ord FROM named),
   -- the starts that cut: a tow, haul or jig with a recorded start cuts any window; a set's start cuts only sets

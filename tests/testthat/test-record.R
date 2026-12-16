@@ -109,6 +109,65 @@ test_that("windows never overlap: what cuts what, what yields, and ties", {
   expect_equal(m$.sid, 33L)
 })
 
+test_that("a day window by the record's trip: the span shared by nearest date; the day kept where none falls", {
+  na <- as.POSIXct(NA, tz = "UTC")
+  d0 <- as.POSIXct("2024-03-01 00:00:00", tz = "UTC")
+  at <- function(day, hour = 0) d0 + day * 86400 + hour * 3600
+  r <- tibble::tibble(
+    .sid = 1:8,
+    schema = "a",
+    vid = c(1L, 2L, 2L, 2L, 3L, 3L, 4L, 5L),
+    gear = "LHM",
+    gear_class = "jigged",
+    set_max_min = NA_real_,
+    t1 = na,
+    t2 = na,
+    t3 = na,
+    t4 = na,
+    duration_m = NA_real_,
+    date = as.Date("2024-03-01") + c(1, 0, 1, 4, 0, 9, 0, 0),
+    voyage = c(7L, 3L, 3L, 3L, 5L, 5L, NA, 2L),
+    trip_start = at(c(0, 0, 0, 0, 0, 0, NA, 0), c(20, 5, 5, 5, 6, 6, NA, 12)),
+    trip_end = at(c(1, 5, 5, 5, 0, 0, NA, 0), c(15, 9, 9, 9, 18, 18, NA, 6))
+  )
+  w <- rb_create_record_windows(r, trip = "voyage")
+  w <- w[order(w$.sid), ]
+  expect_true(all(w$phase == "day"))
+  # one date on the trip: the whole trip, though it started the evening before
+  expect_equal(w$w_start[1], at(0, 20))
+  expect_equal(w$w_end[1], at(1, 15))
+  # three dates on one trip: midnight between days that follow each other, midway across a gap
+  expect_equal(w$w_start[2:4], at(c(0, 1, 3), c(5, 0, 0)))
+  expect_equal(w$w_end[2:4], at(c(1, 3, 5), c(0, 0, 9)))
+  expect_equal(w$win_opened_by[1:4], c("trip", "trip", "date", "date"))
+  expect_equal(w$win_closed_by[1:4], c("trip", "date", "date", "trip"))
+  # a trip shorter than the reach of its first date: that date takes all of it
+  expect_equal(w$w_start[5], at(0, 6))
+  expect_equal(w$w_end[5], at(0, 18))
+  expect_equal(w$win_basis[1:5], rep("reconstructed", 5))
+  # a date with no part of the trip, a record with no trip, and a trip that ends before it starts: the day
+  expect_equal(w$w_start[6:8], at(c(9, 0, 0)))
+  expect_equal(w$w_end[6:8], at(c(10, 1, 1)))
+  expect_equal(w$win_basis[6:8], rep("synthesised", 3))
+  expect_true(all(is.na(w$win_opened_by[6:8])))
+  expect_true(all(is.na(w$win_closed_by[6:8])))
+  # without `trip` each record has its day
+  w0 <- rb_create_record_windows(r)
+  w0 <- w0[order(w0$.sid), ]
+  expect_equal(w0$w_start, at(c(1, 0, 1, 4, 0, 9, 0, 0)))
+  expect_true(all(w0$win_basis == "synthesised"))
+  # data frame = lazy table; the trip may be several columns
+  wl <- dplyr::collect(rb_create_record_windows(as_lazy(r), trip = "voyage"))
+  wl <- wl[order(wl$.sid), names(w)]
+  expect_equal(as.data.frame(wl), as.data.frame(w), ignore_attr = TRUE)
+  w2 <- rb_create_record_windows(dplyr::mutate(r, year = 2024L), trip = c("year", "voyage"))
+  w2 <- w2[order(w2$.sid), ]
+  expect_equal(w2$w_start, w$w_start)
+  expect_equal(w2$w_end, w$w_end)
+  expect_error(rb_create_record_windows(r, trip = "nowhere"), "records lacks: nowhere")
+  expect_error(rb_create_record_windows(r, trip = "voyage", trip_end = c("a", "b")), "each name one column")
+})
+
 test_that("event times: ties go to the earlier event time, then the lower key", {
   na <- as.POSIXct(NA, tz = "UTC")
   r <- tibble::tibble(

@@ -4,7 +4,14 @@
 \alias{rb_create_record_windows}
 \title{Create the time windows in which a vessel is busy with each logbook record}
 \usage{
-rb_create_record_windows(records, key = c(".sid", "schema"), min_hauls = 50)
+rb_create_record_windows(
+  records,
+  key = c(".sid", "schema"),
+  min_hauls = 50,
+  trip = NULL,
+  trip_start = "trip_start",
+  trip_end = "trip_end"
+)
 }
 \arguments{
 \item{records}{A data frame or lazy DuckDB table, one row per record: the \code{key} columns, \code{vid}, \code{gear},
@@ -14,6 +21,12 @@ rb_create_record_windows(records, key = c(".sid", "schema"), min_hauls = 50)
 \item{key}{The columns that identify a record.}
 
 \item{min_hauls}{Recorded hauls a gear needs before its median haul is used.}
+
+\item{trip}{The columns of \code{records} that identify a record's trip, or \code{NULL} (the default): a record with no
+usable time then gets its whole day. The trip may be a voyage of \code{\link[=rb_create_voyages]{rb_create_voyages()}} that
+\code{\link[=rb_link_trip_voyages]{rb_link_trip_voyages()}} linked to the record's trip.}
+
+\item{trip_start, trip_end}{The columns with the trip's start and end; read only with \code{trip}.}
 }
 \value{
 The windows: the record's columns (without \code{date}), \code{phase}, \code{w_start}, \code{w_end}, \code{win_basis},
@@ -26,8 +39,9 @@ gear: one \code{jig} window (\code{t1}-\code{t4}). A record that gets none of th
 }
 \details{
 \code{win_basis} says where each window came from: \code{recorded} (both ends are logbook times), \code{derived} (one end
-from \code{duration_m}), \code{synthesised} (an assumed length, or the whole day) or \code{capped} (a tow, haul or jig whose
-end passed the vessel's next window and was cut back to it).
+from \code{duration_m}), \code{synthesised} (an assumed length, or the whole day), \code{reconstructed} (a \code{day} window drawn
+from the record's trip, below) or \code{capped} (a tow, haul or jig whose end passed the vessel's next window and
+was cut back to it).
 
 A ping belongs to at most one record, so the windows of a vessel other than \code{day} never overlap. Windows are
 half-open, \verb{[w_start, w_end)}. They are put in order by start, then end, then record; on a full tie the
@@ -45,4 +59,11 @@ A window that starts inside one it may not cut starts at that window's end inste
 other may cut it (\code{w_end = w_start}; the row is kept); of two identical windows, the record with the higher
 key. The typical haul
 is the median recorded haul of the gear, used only where at least \code{min_hauls} are recorded.
+
+With \code{trip}, a record that would get its whole day is placed by its trip instead: a span of time that holds the
+record, from \code{trip_start} to \code{trip_end}, such as its voyage from the track. Such records of a vessel on one trip
+share the span by nearest date. The cut between two of their dates is midway between the end of the earlier day
+and the start of the later, which is midnight for days that follow each other; the first date's window opens at
+the trip's start and the last closes at its end. The window stays a \code{day} window, with \code{win_basis = "reconstructed"}, and \code{win_opened_by} and \code{win_closed_by} say what each end is: \code{"trip"} or \code{"date"}. A record
+with no trip, or whose date gets no part of its trip, keeps its whole day.
 }
