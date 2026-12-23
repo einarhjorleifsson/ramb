@@ -46,7 +46,8 @@ same. Where the vessel turns, the straight line is too short and its speed too l
 told of the same vessel within 15 seconds (489,282 pings of Iceland's fleet in 2014 and 2018, most of them 5 to 15
 minutes between the ping before and the ping after), the mean error of \code{"path"} is 0.44 knots and of \code{"net"} 0.48,
 and at 5 to 8 knots told, 0.75 and 0.89; both read low, by 0.16 and 0.23 knots. Under half a knot, where the distance
-is the positions' noise, \code{"net"} is the closer (0.27 against 0.30).
+is the positions' noise, \code{"net"} is the closer (0.27 against 0.30). So it is at a ping every 10 seconds
+(\code{rb_read_example("dansk")}: 0.25 against 0.28).
 
 A speed is derived within one stream, never across two whose clocks may differ (\code{\link[=rb_add_ping_stream]{rb_add_ping_stream()}}): a lag of
 a few seconds between two feeds reads as distance. It is derived after the flags, from the pings that are left:
