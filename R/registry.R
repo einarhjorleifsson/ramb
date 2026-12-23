@@ -58,6 +58,15 @@
       "strong"
     )
   ),
+  .rb_step(
+    "rb_link_vessel_landings",
+    "vessel",
+    "builder",
+    "x",
+    "time",
+    c("there", "not_there", "silent", "no_landing"),
+    after = "rb_flag_ping_port"
+  ),
   # step 0: the streams' clocks (clock.R), before any speed or turn is derived across streams
   .rb_step(
     "rb_add_ping_stream",

@@ -19,6 +19,7 @@ reference:
 - title: "Vessel: link feeds"
   contents:
   - rb_link_vessel_tracks
+  - rb_link_vessel_landings
 - title: "Ping (step 0): the streams' clocks"
   contents:
   - rb_add_ping_stream

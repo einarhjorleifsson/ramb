@@ -1582,6 +1582,40 @@ etiquette_cases <- local({
       note = "one row per (unit, period, mmsi) score; `y` may be lazy too."
     ),
     list(
+      fn = "rb_link_vessel_tracks",
+      label = " by days",
+      main = "x",
+      args = function() {
+        t0 <- utc("2024-03-01 06:00")
+        x <- vt_track(1L, t0, 120, -22, 66.5)
+        names(x)[1] <- "unit"
+        y <- dplyr::bind_rows(vt_track(111, t0 + 20, 120, -22, 66.5 + 0.0005), vt_track(999, t0, 120, -22, 67))
+        names(y)[1] <- "mmsi"
+        list(x = add_rid(x), y = y, id_x = "unit", id_y = "mmsi", method = "days")
+      },
+      shape = "new",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "one row per (unit, period, mmsi): days there and not there; `y` may be lazy too."
+    ),
+    list(
+      fn = "rb_link_vessel_landings",
+      main = "x",
+      args = function() {
+        x <- tibble::tibble(
+          unit = rep(1:2, each = 6),
+          time = utc("2024-03-01 12:00") + 86400 * rep(c(0, 1, 2, 4, 5, 7), 2),
+          port_id = rep(c(NA, "A", NA, "B", NA, NA), 2)
+        )
+        landings <- data.frame(vid = 9, date = as.Date(c("2024-03-02", "2024-03-06")), port_id = c("A", "B"))
+        list(x = add_rid(x), landings = landings, id_x = "unit", id_y = "vid")
+      },
+      shape = "new",
+      lazy = TRUE,
+      sf = FALSE,
+      note = "one row per (unit, vid, period): days there, not there, silent and with no landing."
+    ),
+    list(
       fn = "rb_calc_distance",
       main = "x",
       args = function() {

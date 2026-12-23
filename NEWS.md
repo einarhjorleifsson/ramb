@@ -1,3 +1,14 @@
+# ramb 2026.12.23.1
+
+- New: `rb_link_vessel_tracks(method = "days")` counts, for a tracking unit and another source's vessel, the days on
+  which the two were together and the days on which they were not. Together is where one vessel could have sent both
+  pings, by the rule of `rb_flag_ping()` (`kn_max = 40`, `min_dt_s = 60`), so no distance is set. It has three set
+  values, those two and the length of a moment (`dt_s = 60`), where `"score"` has seven; the help page says what moving
+  each does. `"score"` is the default and is unchanged.
+- New: `rb_link_vessel_landings()` counts, for a tracking unit and a vessel, the landing days on which the unit had come
+  in to the port of landing, those on which it was elsewhere or silent, and the days it came in and the vessel landed
+  nothing. It holds no set value: how long a catch may wait is told by the vessel's own landings.
+
 # ramb 2026.12.23
 
 - New: `rb_flag_ping()` is step 0 in one call. Put the pings of every source that hears a vessel in one table; it takes

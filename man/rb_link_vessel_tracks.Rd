@@ -9,14 +9,17 @@ rb_link_vessel_tracks(
   y,
   id_x = "vid",
   id_y = "vid",
-  dt_s = 300,
+  dt_s = if (method == "score") 300 else 60,
   dist_m = 2000,
-  min_speed = 1,
+  min_speed = if (method == "score") 1,
   period = "month",
   min_hits = 3,
   pairs = NULL,
   min_opportunity = 20,
-  min_score = 0.8
+  min_score = 0.8,
+  method = c("score", "days"),
+  kn_max = 40,
+  min_dt_s = 60
 )
 }
 \arguments{
@@ -25,31 +28,43 @@ rb_link_vessel_tracks(
 
 \item{id_x, id_y}{The id columns.}
 
-\item{dt_s, dist_m}{How close in time (seconds) and space (metres) a y ping must be for a hit.}
+\item{dt_s}{How close in time, seconds, a y ping must be: 300 by the method \code{"score"}, 60 by \code{"days"}.}
 
-\item{min_speed}{The speed, knots, from which a ping counts as moving; \code{NULL} counts every ping.}
+\item{dist_m}{How close in space, metres, it must be for a hit (\code{"score"}).}
+
+\item{min_speed}{The speed, knots, from which a ping counts as moving; \code{NULL} counts every ping. By \code{"score"} 1,
+asked of both feeds; by \code{"days"} \code{NULL}, asked of \code{x} alone where given.}
 
 \item{period}{\code{"day"}, \code{"week"}, \code{"month"}, \code{"quarter"} or \code{"year"}, or \code{NULL} for the whole span.}
 
-\item{min_hits}{The hits a pair needs to be scored.}
+\item{min_hits}{The hits a pair needs to be scored (\code{"score"}).}
 
 \item{pairs}{Optional pairs to score whatever their hits, e.g. an existing key to be checked: a data frame
 with the result's two id columns and, optionally, \code{period}; without it, a pair is scored in every period its
-id_x has pings.}
+id_x has pings. By \code{"days"} a pair is counted in every period, and \code{period} is not read.}
 
-\item{min_opportunity, min_score}{When a pair is \code{strong}.}
+\item{min_opportunity, min_score}{When a pair is \code{strong} (\code{"score"}).}
+
+\item{method}{\code{"score"} (default) or \code{"days"}, see below.}
+
+\item{kn_max, min_dt_s}{How far apart two pings of one moment may lie (\code{"days"}): as far as a vessel goes at \code{kn_max}
+knots in the time between them, or in \code{min_dt_s} seconds where that is longer.}
 }
 \value{
-One row per (id_x, id_y, period) scored: the two ids (named as in \code{x} and \code{y}, with \verb{_x} and \verb{_y} added
-when the names are the same), \code{period} (the period's first day; \code{NA} for \code{period = NULL}), \code{n_x}, \code{hits},
-\code{opportunity}, \code{score}, \code{median_m} (the median distance of the hits), \code{rank}, \verb{<id_y>_other}, \code{score_other}
+By \code{"days"}, one row per (id_x, id_y, period): the two ids, \code{period}, and the number of days \code{there} and
+\code{not_there}. By \code{"score"}, one row per (id_x, id_y, period) scored: the two ids (named as in \code{x} and \code{y}, with \verb{_x}
+and \verb{_y} added when the names are the same), \code{period} (the period's first day; \code{NA} for \code{period = NULL}), \code{n_x},
+\code{hits}, \code{opportunity}, \code{score}, \code{median_m} (the median distance of the hits), \code{rank}, \verb{<id_y>_other}, \code{score_other}
 and \code{strong}. A data frame for data frame \code{x}, a lazy table for lazy \code{x}.
 }
 \description{
 Two position feeds that name vessels differently (a tracking unit and an MMSI, an MMSI and a registry number)
-are linked where their pings move together. For each id of \code{x}, each id of \code{y} and each \code{period}:
+are linked where their pings move together. There are two methods: \code{"score"} (default) scores each pair in each
+period and says which are strong; \code{"days"} counts the days on which the two were together and the days on which they
+were not, with fewer set values.
 }
-\details{
+\section{The method "score"}{
+For each id of \code{x}, each id of \code{y} and each \code{period}:
 \itemize{
 \item \code{n_x}: the id_x's moving pings in the period;
 \item \code{hits}: those with a moving ping of the id_y within \code{dt_s} seconds and \code{dist_m} metres;
@@ -68,6 +83,49 @@ The defaults are Iceland's calibration (fishycode decision 047: 5 min, 2 km, 1 k
 scores a hit 2 in 100,000 times), and \code{strong} is plan 022's rule for a month. Filter both feeds to the area of
 interest first. Linking a feed to itself pairs every id with itself; drop \code{id_x == id_y} from the result if that
 is not wanted.
+}
+
+\section{The method "days"}{
+One question a day: were the two in one place whenever both were heard? A moment is a ping of \code{x} with a ping of \code{y}
+within \code{dt_s} seconds, a minute (of \code{x}, one ping in every \code{dt_s} counts; of \code{y}, the nearest in time). In it the two
+are together where one vessel could have sent both pings: they lie no further apart than a vessel at \code{kn_max} knots
+goes in the time between them, a time shorter than \code{min_dt_s} counting as that. It is the rule, with the values,
+of \code{\link[=rb_flag_ping]{rb_flag_ping()}}. On a day the two were \code{there} together if they were so in most of the day's moments, else
+\code{not_there}. Days on which they were never heard within \code{dt_s} of each other say nothing. A source whose clock is
+minutes off reads as not there: put the clocks right first (\code{\link[=rb_create_ping_lags]{rb_create_ping_lags()}} measures them).
+
+What the days add up to is left to the reader: \emph{there} on more days than not is the plain rule. On eight weeks of
+Iceland's fleet (2014-2023), judged by the vessel number written on each tracking unit, it links 3,543 of 3,559 units
+with their own MMSI, and 639 with another vessel's, 122 of them on two days or more: boats that keep company. The
+other settings tried there:
+\itemize{
+\item A moment (\code{dt_s}) of 30 seconds finds 8 \% fewer pairs, one of five minutes 18 \% more and three times as many wrong
+ones. Raise it for a source that reports seldom.
+\item \code{kn_max} of 25 knots loses 4 more of the 3,559 and has 40 \% fewer wrong ones; 60 knots wins none and has 60 \% more.
+\item Asking the pings of \code{x} to move at a knot or more (\code{min_speed = 1}) loses 6 \% of the pairs and a fifth of the wrong
+ones. It is asked of \code{x} alone: what lies beside a moving vessel moves.
+}
+
+In port every boat lies beside others: leave the pings in port out of both tables (\code{\link[=rb_flag_ping_port]{rb_flag_ping_port()}}). With them
+in there are nearly six times as many wrong pairs. Where the ports are not known, \code{min_speed = 1} takes out four in
+ten.
+
+A pair is returned if on some period's days it was there more often than not, or if it is in \code{pairs}: give the pairs
+an existing key or label names there, so that one that never meets is told.
 
 Distances are on \code{\link[=rb_calc_distance]{rb_calc_distance()}}'s sphere (haversine), and the bounds are inclusive.
+}
+
+\examples{
+t0 <- as.POSIXct("2024-03-01", tz = "UTC")
+# unit 7 and two MMSIs: one is the same vessel, heard 20 seconds later; one sails 2 km abreast
+x <- data.frame(unit = 7, time = t0 + 60 * 0:60, lon = -22 + 0.004 * 0:60, lat = 66)
+y <- rbind(
+  data.frame(mmsi = 111, time = x$time + 20, lon = x$lon + 0.0013, lat = 66),
+  data.frame(mmsi = 222, time = x$time, lon = x$lon, lat = 66.018)
+)
+rb_link_vessel_tracks(x, y, "unit", "mmsi", method = "days", pairs = data.frame(unit = 7, mmsi = 222))
+}
+\seealso{
+\code{\link[=rb_link_vessel_landings]{rb_link_vessel_landings()}}, the other witness: was the unit in port where the vessel landed?
 }
