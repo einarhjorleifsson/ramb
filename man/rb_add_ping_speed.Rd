@@ -10,7 +10,9 @@ rb_add_ping_speed(
   vid = vid,
   time = time,
   lon = lon,
-  lat = lat
+  lat = lat,
+  speed = NULL,
+  method = c("net", "path")
 )
 }
 \arguments{
@@ -20,19 +22,32 @@ have been flagged.}
 \item{stream}{The column naming each ping's stream, or \code{NULL} (default): one stream per vessel.}
 
 \item{vid, time, lon, lat}{The columns, if named otherwise.}
+
+\item{speed}{The column of the recorded speed over ground, knots. Default \code{NULL}: the derived speed alone.}
+
+\item{method}{How the distance is measured (see Details): \code{"net"} (default), straight from the ping before to the
+ping after; \code{"path"}, along the track through the ping itself, the closer to a recorded speed.}
 }
 \value{
 \code{x} with \code{speed_derived} (knots), \code{speed_derived_span_s} (the seconds from the ping before to the ping
-after) and \code{speed_derived_basis} (\code{"derived"}, or \code{"none"} where the ping gets no speed): the same type, the same
-rows.
+after) and \code{speed_derived_basis} (\code{"derived"}, or \code{"none"} where the ping gets no speed), and with \code{speed} also
+\code{ping_speed} and \code{ping_speed_basis}: the same type, the same rows.
 }
 \description{
-Step 0 of the fishing-activity flow, after the flags. Each usable ping gets the speed from the ping before it to
-the ping after it in its stream, divided by the time between them (a central difference), with that time beside
+Step 0 of the fishing-activity flow, after the flags. Each usable ping gets the speed from the ping before it to the
+ping after it in its stream: the distance over the time between them (a central difference), with that time beside
 it. The first and last ping of a stream take the one leg they have. A recorded speed is not touched: this is the
 speed of a feed that carries none, or one to hold against it.
 }
 \details{
+The distance between the ping before and the ping after is measured in one of two ways (\code{method}): \code{"net"}, straight
+from the one to the other, or \code{"path"}, along the track, through the ping itself. On a straight course they are the
+same. Where the vessel turns, the straight line is too short and its speed too low. Against the speed another source
+told of the same vessel within 15 seconds (489,282 pings of Iceland's fleet in 2014 and 2018, most of them 5 to 15
+minutes between the ping before and the ping after), the mean error of \code{"path"} is 0.44 knots and of \code{"net"} 0.48,
+and at 5 to 8 knots told, 0.75 and 0.89; both read low, by 0.16 and 0.23 knots. Under half a knot, where the distance
+is the positions' noise, \code{"net"} is the closer (0.27 against 0.30).
+
 A speed is derived within one stream, never across two whose clocks may differ (\code{\link[=rb_add_ping_stream]{rb_add_ping_stream()}}): a lag of
 a few seconds between two feeds reads as distance. It is derived after the flags, from the pings that are left:
 \itemize{
@@ -46,6 +61,14 @@ its stream. Dropped, a copy would double the time its neighbours' speeds span (f
 The distance is the WGS84 ellipsoid's, on its local radii at the leg's mean latitude, within 0.1 \% of the
 geodesic (Karney, \code{\link[=rb_calc_distance]{rb_calc_distance()}}) for the legs a speed spans, and the same in a data frame and a lazy table.
 Two pings of one stream at the same time and place count as one.
+
+With \code{speed}, the column of the speed over ground the source told, each ping also gets the best speed there is,
+\code{ping_speed}, and where it came from, \code{ping_speed_basis}: \code{"recorded"}, the speed told; else \code{"derived"}, the one
+above; else \code{"none"}. A speed is not told where it is missing, below 0, or 102.3 knots or more (AIS's "not
+available"), and where the stream told 0 on every ping of the vessel's day (UTC): a unit that sends no speed often
+sends a 0. A 0 among other speeds of the day stands: the vessel lay still. On a day a vessel truly lay still
+throughout, the derived speed is near 0 as well, so nothing is lost. (Iceland's STK told 0 all day on 18,330
+vessel-days of 2007-2010 on which the vessel went more than 5 km; fishycode decision 409.)
 }
 \examples{
 t0 <- as.POSIXct("2024-01-01", tz = "UTC")
@@ -57,11 +80,15 @@ d <- data.frame(
   ping_flag = c(NA, NA, "forward", NA, NA)
 )
 rb_add_ping_speed(d)
+# the speed told where there is one, else the derived
+d$speed <- c(3.1, NA, 3.0, 3.2, NA)
+rb_add_ping_speed(d, speed = speed)[, c("speed", "ping_speed", "ping_speed_basis")]
 }
 \seealso{
 Other flag pings:
 \code{\link[=rb_add_ping_outcome]{rb_add_ping_outcome()}},
 \code{\link[=rb_create_ping_limits]{rb_create_ping_limits()}},
+\code{\link[=rb_flag_ping]{rb_flag_ping()}},
 \code{\link[=rb_flag_ping_clock_jump]{rb_flag_ping_clock_jump()}},
 \code{\link[=rb_flag_ping_duplicate]{rb_flag_ping_duplicate()}},
 \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}},
