@@ -1,3 +1,22 @@
+# ramb 2026.12.23
+
+- New: `rb_flag_ping()` is step 0 in one call. Put the pings of every source that hears a vessel in one table; it takes
+  each vessel's pings as one track and labels each ping usable or not: a placeholder position (`"invalid"`), a position
+  the vessel could not have reached (`"forward"`, `"anchor"`), one of two pings at the same time (`"duplicate"`). The
+  track is the pings whose `ping_flag` is `NA`; no row is dropped. It holds two set values, the fastest a vessel can go
+  (`kn_max = 40`) and the shortest time a leg is taken to last (`min_dt_s = 60`), and its help page says what moving
+  each does on tracks with planted faults. No leg of the track it leaves is faster than `kn_max`. It is
+  `rb_flag_ping_invalid()`, `rb_flag_ping_impossible()` and `rb_flag_ping_duplicate()` with one setting each; the three
+  are unchanged and give every choice.
+- New: `rb_flag_ping_duplicate(method = "same_time")`: of a vessel's pings at one time one stays, of the feed first in
+  `priority`. No constants. The default, `"near"`, is as before.
+- New: `rb_add_ping_speed(speed = )` also gives the best speed there is, `ping_speed`, and where it came from,
+  `ping_speed_basis`: the one the source told (`"recorded"`), else the derived one (`"derived"`), else `"none"`. A
+  source that tells 0 on every ping of a vessel's day tells no speed that day.
+- New: `rb_add_ping_speed(method = "path")` measures the distance along the track, through the ping itself. The
+  default, `"net"`, goes straight from the ping before to the ping after, as before, and reads too low where the vessel
+  turns.
+
 # ramb 2026.12.15
 
 - New: `rb_create_record_windows(trip = , trip_start = , trip_end = )` places a record that has a date and no usable

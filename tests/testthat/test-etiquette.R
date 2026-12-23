@@ -842,6 +842,17 @@ etiquette_cases <- local({
       note = "whacks1. Lazy input: temporary parquet label files, kept for the session."
     ),
     list(
+      fn = "rb_flag_ping",
+      main = "x",
+      args = function() {
+        list(x = fresh(clocks), feed = quote(stream), priority = c("a", "b"))
+      },
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "two streams of two vessels; the lazy route in one pass of whole-vessel batches."
+    ),
+    list(
       fn = "rb_add_ping_speed",
       main = "x",
       args = function() list(x = fresh(whacks1)),

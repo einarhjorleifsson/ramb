@@ -428,13 +428,22 @@ rb_flag_ping_invalid <- function(
 #'   receipt, which of two identical reports is the copy is not in the data; the track around is no witness, since
 #'   where copies are many it fits the copy as well as the true ping (fishycode decision 276).
 #'
-#' Take the copies out before [rb_flag_ping_impossible()]: a true ping between two copies looks as wrong as a copy,
-#' and on ramb's planted faults the copies were most of the good fishing pings its `"local"` method took.
+#' With `method = "same_time"` there is one rule in their place, and no constant: a vessel is in one place at a time, so
+#' of its pings stamped at the same time one stays. It is the one of the feed first in `priority` (the others are
+#' `"duplicate"`, basis `"priority"`); of two in one feed nothing decides, and the first by longitude and latitude stays
+#' (basis `"none"`). Run it after [rb_flag_ping_impossible()], so that where the two lie far apart the track has decided
+#' which is wrong before the order of the feeds does. [rb_flag_ping()] runs them so.
+#'
+#' With the default method, take the copies out before [rb_flag_ping_impossible()]: a true ping between two copies looks
+#' as wrong as a copy, and on ramb's planted faults the copies were most of the good fishing pings its `"local"` method
+#' took.
 #'
 #' @param x A data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat` and the feed column.
 #' @param priority The feeds, highest priority first. A feed not listed ranks last. No default: the
 #'   order is a judgement about the feeds. It may be left out where the data hold one feed.
 #' @param feed The column naming the feed.
+#' @param method `"near"` (default): the two rules above. `"same_time"`: of a vessel's pings at one time, one stays
+#'   (see Details); `max_dt_s`, `kn_max`, `n_neighbours`, `speed`, `course`, `copy_m` and `near_s` are not read.
 #' @param max_dt_s,kn_max,n_neighbours Seconds apart, speed in knots that sets the distance, neighbours compared.
 #' @param speed,course The columns of the recorded speed over ground (knots) and course over ground (degrees), for the
 #'   second rule. Default `NULL`: the first rule only. A speed of 102.3 knots or more counts as none.
@@ -476,12 +485,20 @@ rb_flag_ping_duplicate <- function(
   time = time,
   lon = lon,
   lat = lat,
-  batch_pings = 5e6
+  batch_pings = 5e6,
+  method = c("near", "same_time")
 ) {
+  method <- match.arg(method)
   speed_quo <- rlang::enquo(speed)
   course_quo <- rlang::enquo(course)
   has_speed <- !rlang::quo_is_null(speed_quo)
   has_course <- !rlang::quo_is_null(course_quo)
+  if (method == "same_time" && (has_speed || has_course)) {
+    stop(
+      "`speed` and `course` are read by the method \"near\", not \"same_time\".",
+      call. = FALSE
+    )
+  }
   if (has_course && !has_speed) {
     stop(
       "`course` is read with `speed`, by the rule for one report twice.",
@@ -549,6 +566,13 @@ rb_flag_ping_duplicate <- function(
     if (!length(i)) {
       return(d)
     }
+    if (method == "same_time") {
+      same <- .rb_same_time(d$vid[i], d$time[i], d$lon[i], d$lat[i], d$feed[i], priority)
+      new <- !is.na(same)
+      d$ping_flag[i[new]] <- "duplicate"
+      d$ping_flag_basis[i[new]] <- same[new]
+      return(d)
+    }
     dup <- .rb_whack_duplicates(
       d$vid[i],
       d$time[i],
@@ -607,6 +631,25 @@ rb_flag_ping_duplicate <- function(
     fun(x)
   }
   .rb_std_out(x, map)
+}
+
+# One vessel, one time, one ping: the basis on which each ping is set aside, NA for the one that stays. The feed first in
+# `priority` stays ("priority"; a feed not listed ranks last), and in one feed the first by lon and lat ("none": nothing
+# decides). Two feeds not listed rank alike, so nothing decides between them either.
+.rb_same_time <- function(vid, time, lon, lat, feed, priority) {
+  n <- length(vid)
+  out <- rep(NA_character_, n)
+  if (n < 2L) {
+    return(out)
+  }
+  p <- match(feed, priority)
+  p[is.na(p)] <- length(priority) + 1L
+  t <- as.numeric(time)
+  o <- order(vid, t, p, lon, lat)
+  same <- c(FALSE, (vid[o][-1] == vid[o][-n] & t[o][-1] == t[o][-n]) %in% TRUE)
+  first <- which(!same)[cumsum(!same)]
+  out[o[same]] <- ifelse(p[o][same] > p[o][first[same]], "priority", "none")
+  out
 }
 
 #' Flag positions no vessel could have reached

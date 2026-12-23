@@ -63,6 +63,26 @@ the speed-distance-angle screen (the algorithm of
 A third flagger, [rb_flag_ping_duplicate()](../reference/rb_flag_ping_duplicate.html), marks the lower-priority
 feed's copy when several feeds report the same fix.
 
+### All of it in one call
+
+[rb_flag_ping()](../reference/rb_flag_ping.html) runs the three with one setting each: the forward scan, with the pings
+after a jump deciding which end of it is wrong, and of two pings at one time one kept. It takes two numbers, the
+fastest any vessel goes and the shortest time a leg is taken to last. Where several sources hear the vessel, put their
+pings in one table and name the column that says which (`feed`), the most trusted first (`priority`): all of a
+vessel's pings are then judged as one track.
+
+[rb_add_ping_speed()](../reference/rb_add_ping_speed.html) follows, with the best speed there is for every ping left:
+the one the source told, else one derived from the positions.
+
+```{r}
+one <-
+  d |>
+  select(-ping_flag, -ping_flag_basis) |>
+  rb_flag_ping() |>
+  rb_add_ping_speed(speed = speed, method = "path")
+one |> count(ping_flag, ping_speed_basis)
+```
+
 ### Each vessel's own limits
 
 `kn_max` is a guess (25 knots everywhere, in every rule we have read). [rb_create_ping_limits()](../reference/rb_create_ping_limits.html) measures, for each

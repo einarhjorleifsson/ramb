@@ -36,7 +36,7 @@ the input with columns added.
 tibble::tribble(
   ~Step, ~Stage, ~Question, ~`Key functions`,
   "0", "ping", "Which pings are usable?",
-  "[rb_flag_ping_invalid()](../reference/rb_flag_ping_invalid.html), [rb_flag_ping_duplicate()](../reference/rb_flag_ping_duplicate.html), [rb_flag_ping_impossible()](../reference/rb_flag_ping_impossible.html), [rb_flag_ping_port()](../reference/rb_flag_ping_port.html)",
+  "[rb_flag_ping()](../reference/rb_flag_ping.html), or one by one: [rb_flag_ping_invalid()](../reference/rb_flag_ping_invalid.html), [rb_flag_ping_duplicate()](../reference/rb_flag_ping_duplicate.html), [rb_flag_ping_impossible()](../reference/rb_flag_ping_impossible.html), [rb_flag_ping_port()](../reference/rb_flag_ping_port.html); then [rb_add_ping_speed()](../reference/rb_add_ping_speed.html)",
   "1", "trip", "Which trip does the ping belong to?",
   "[rb_create_port_calls()](../reference/rb_create_port_calls.html), [rb_create_voyages()](../reference/rb_create_voyages.html), [rb_add_voyages()](../reference/rb_add_voyages.html), [rb_add_logbook_trip()](../reference/rb_add_logbook_trip.html)",
   "2", "record", "Which logbook record covers the ping?",

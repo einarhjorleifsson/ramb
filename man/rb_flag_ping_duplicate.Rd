@@ -19,7 +19,8 @@ rb_flag_ping_duplicate(
   time = time,
   lon = lon,
   lat = lat,
-  batch_pings = 5e+06
+  batch_pings = 5e+06,
+  method = c("near", "same_time")
 )
 }
 \arguments{
@@ -41,6 +42,9 @@ far apart in time a report sent twice in one feed may be (seconds).}
 \item{vid, time, lon, lat}{The columns, if named otherwise.}
 
 \item{batch_pings}{For a lazy table: pings per batch.}
+
+\item{method}{\code{"near"} (default): the two rules above. \code{"same_time"}: of a vessel's pings at one time, one stays
+(see Details); \code{max_dt_s}, \code{kn_max}, \code{n_neighbours}, \code{speed}, \code{course}, \code{copy_m} and \code{near_s} are not read.}
 }
 \value{
 \code{x} with \code{ping_flag} and \code{ping_flag_basis} added or updated, and with \code{speed}, \code{ping_repeat_dt_s}: the same
@@ -74,8 +78,15 @@ receipt, which of two identical reports is the copy is not in the data; the trac
 where copies are many it fits the copy as well as the true ping (fishycode decision 276).
 }
 
-Take the copies out before \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}}: a true ping between two copies looks as wrong as a copy,
-and on ramb's planted faults the copies were most of the good fishing pings its \code{"local"} method took.
+With \code{method = "same_time"} there is one rule in their place, and no constant: a vessel is in one place at a time, so
+of its pings stamped at the same time one stays. It is the one of the feed first in \code{priority} (the others are
+\code{"duplicate"}, basis \code{"priority"}); of two in one feed nothing decides, and the first by longitude and latitude stays
+(basis \code{"none"}). Run it after \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}}, so that where the two lie far apart the track has decided
+which is wrong before the order of the feeds does. \code{\link[=rb_flag_ping]{rb_flag_ping()}} runs them so.
+
+With the default method, take the copies out before \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}}: a true ping between two copies looks
+as wrong as a copy, and on ramb's planted faults the copies were most of the good fishing pings its \code{"local"} method
+took.
 }
 \examples{
 t0 <- as.POSIXct("2024-01-01", tz = "UTC")
@@ -96,6 +107,7 @@ Other flag pings:
 \code{\link[=rb_add_ping_outcome]{rb_add_ping_outcome()}},
 \code{\link[=rb_add_ping_speed]{rb_add_ping_speed()}},
 \code{\link[=rb_create_ping_limits]{rb_create_ping_limits()}},
+\code{\link[=rb_flag_ping]{rb_flag_ping()}},
 \code{\link[=rb_flag_ping_clock_jump]{rb_flag_ping_clock_jump()}},
 \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}},
 \code{\link[=rb_flag_ping_invalid]{rb_flag_ping_invalid()}},

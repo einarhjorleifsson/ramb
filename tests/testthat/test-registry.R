@@ -96,6 +96,7 @@ test_that("types are checked on a lazy table's schema; a step's own columns mean
 
 test_that("the misuse suite: every checked step function refuses a table without its columns, by the registry", {
   checked <- c(
+    "rb_flag_ping",
     "rb_flag_ping_invalid",
     "rb_flag_ping_duplicate",
     "rb_flag_ping_impossible",

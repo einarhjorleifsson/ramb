@@ -142,7 +142,15 @@
     ),
     after = "rb_add_ping_time"
   ),
-  # step 0: ping flags
+  # step 0: ping flags; the whole row in one call (fishycode plan 092 section 13), then each test alone
+  .rb_step(
+    "rb_flag_ping",
+    "ping",
+    "step",
+    "x",
+    c("vid", "time", "lon", "lat"),
+    c("ping_flag", "ping_flag_basis")
+  ),
   .rb_step(
     "rb_flag_ping_invalid",
     "ping",
