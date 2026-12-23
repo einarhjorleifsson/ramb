@@ -597,7 +597,7 @@ test_that("sets: the haul's line from its pings, a line through them, or its dec
   expect_equal(by_pings$set_basis, c("none", "none")) # the set is 2 km from either haul ping
   expect_equal(by_pings$set_method, c("pings", NA))
   by_line <- rb_link_record_sets(hauls, pings, key = "id", method = "line")
-  expect_equal(by_line$set_start, c(t0, NA))
+  expect_equal(by_line$set_start, c(t0, as.POSIXct(NA, tz = "UTC")))
   expect_equal(by_line$set_method, c("line", NA))
   # the second haul's record has a start only: a point at 64.00, 2.2 km from the set, so no set
   both <- rb_link_record_sets(
@@ -720,16 +720,16 @@ test_that("sets: a vessel's hauls share one buffer; a set is sought in the haul'
   # with B, which has no ping within 550 m, the vessel's buffer is 550 m and A finds the pass
   ab <- rb_link_record_sets(hauls, pings, key = "id")
   expect_equal(ab$buffer_m, c(550, 550))
-  expect_equal(ab$set_start, c(t0, NA))
+  expect_equal(ab$set_start, c(t0, as.POSIXct(NA, tz = "UTC")))
   expect_equal(ab$set_basis, c("reconstructed", "none"))
   # trips: the pass in trip 1, A and the ping after it in trip 2, B in trip 3
   pings$trip <- rep(c(1, 2, 3), c(10, 11, 10))
   tr <- rb_link_record_sets(hauls, pings, key = "id", trip = "trip")
-  expect_equal(tr$set_start, c(t0, NA))
+  expect_equal(tr$set_start, c(t0, as.POSIXct(NA, tz = "UTC")))
   expect_equal(tr$set_trip, c(1, NA))
   # a window to 47.9 h holds the pass's last three pings, but trip 1 started 48 h before trip 2: no set
   w <- rb_link_record_sets(hauls, pings, key = "id", soak_s = c(1, 47.9) * 3600)
-  expect_equal(w$set_start, c(t0 + 420, NA))
+  expect_equal(w$set_start, c(t0 + 420, as.POSIXct(NA, tz = "UTC")))
   wt <- rb_link_record_sets(
     hauls,
     pings,
