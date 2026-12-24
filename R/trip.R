@@ -137,6 +137,8 @@
 #' * `"dwell"`: a port call is elapsed time at a port, in port for at least a minimum time (`min_dwell_s`), from
 #'   any of three rules on the pings and, optionally, from declared port events (below). [rb_create_voyages()]
 #'   with `method = "dwell"` cuts the track at these port calls.
+#' * `"visits"`: every visit to a port, however short, with its length, and the silences that can hold one (below). None
+#'   is dropped; you choose among them by their length.
 #' * `"runs"`, `"jepol"`, `"cnr"`, `"iapesca"`: a port call is the time in port between two voyages of the
 #'   method ([rb_create_voyages()], whose arguments for these methods go in `...`), from the end of one voyage
 #'   to the start of the next, at the port the first ended in, else the port the second began from. Where
@@ -185,29 +187,79 @@
 #' log lengths between the mode under an hour (pass-throughs) and the mode over two hours (calls). It is returned
 #' as the attribute `min_dwell_s`, in seconds, and said in a message.
 #'
-#' A ping takes the port among those whose `radius_out` buffer holds it, preferring one whose
+#' For `"dwell"`, a ping takes the port among those whose `radius_out` buffer holds it, preferring one whose
 #' `radius_in` buffer also holds it, then the nearest. Seeds are extended over the contiguous inside pings
 #' at either end and merged; port calls from pings and from events are merged in time. `rule` names the
 #' strongest evidence: event_pair > tag_then_gap > tag_span > gap_near_port > span_budget > gap_budget.
 #'
+#' @section Every visit:
+#' Method `"visits"` has two rules and drops nothing:
+#'
+#' 1. A visit is a run of pings inside one port's polygon and, with `events`, of good port events that name it. One
+#'    ping, or one event, is enough. A ping takes the port that holds it, as in [rb_flag_ping_port()].
+#' 2. A silence between two pings outside the ports is a visit too, if the vessel had time for one: time to sail to a
+#'    port and on, at its own speed (`speed_kn`), with more than `silence_steps` of its usual steps left. Its usual step
+#'    is the median time between two of its pings at sea, by calendar year. The port is the one with the shortest way
+#'    there and on. Silences one after another at one port are one visit: that is a vessel moored just outside the
+#'    polygon.
+#'
+#' `rule` says which of the two it was, `"visit"` or `"silence"`, and `evidence` on what (`"pings"`, `"events"`,
+#' `"events+pings"`, `"silence"`). Each has two lengths. `dur_h` is from `T_in` to `T_out`, the first and the last time
+#' the vessel is known to have been there, so the least it can have been. `dur_max_h` is the most: from the ping before
+#' to the ping after, less the time to sail in and out; it is `Inf` where the vessel's record begins or ends in port.
+#' For a silence nothing was heard: `T_in` and `T_out` are the earliest and the latest it can have been there, and the
+#' two lengths are the same.
+#'
+#' Choose the visits that part your voyages when you cut them, for example those that can have lasted two hours:
+#'
+#' ```
+#' calls <- rb_create_port_calls(pings, ports, method = "visits")
+#' rb_create_voyages(pings, dplyr::filter(calls, dur_max_h >= 2), min_pings = 1)
+#' ```
+#'
+#' *What the length tells.* On the tracks of the Icelandic fleet in 2014, 2018, 2021 and 2023 the vessel's own system
+#' had reported 6 % of the visits under 5 minutes, 8 % of those of 5 to 15 minutes, 43 % at 15 to 30 minutes, 66 % at
+#' half an hour to an hour, 87 % at one to two hours and 99 % of those over four. So a visit of a few minutes is mostly a
+#' vessel passing through the port's area. There is no length at which visits begin.
+#'
+#' *What `silence_steps` does.* The same four years from the pings alone, with the port reports as the answer. Found: of
+#' the visits that a report proves and no ping in port shows, those that a silence finds at that port; in brackets, of
+#' those reported over two hours or more. Right: of the silences taken, those that overlap a visit to that port; in
+#' brackets, to any port. The reports miss some short visits, so the true share right is higher.
+#'
+#' | `silence_steps` | Track | Found | Right |
+#' |---|---|---|---|
+#' | 1 | as it is | 78 to 82 % (90 to 94 %) | 45 to 85 % (49 to 88 %) |
+#' | 2 | as it is | 71 to 78 % (90 to 94 %) | 79 to 89 % (86 to 92 %) |
+#' | 3 | as it is | 66 to 75 % (90 to 94 %) | 85 to 89 % (91 to 93 %) |
+#' | 2 | a ping an hour | 29 to 38 % (75 to 76 %) | 75 to 81 % (93 to 96 %) |
+#' | 2 | a ping in two hours | 25 to 33 % (67 to 69 %) | 72 to 78 % (94 to 96 %) |
+#'
+#' A fixed time in place of the vessel's own step (15 minutes) did as well on the tracks as they are, but with a ping an
+#' hour or in two hours (2018) only 22 to 26 % of the silences it took were a visit. `Inf` takes no visit from a
+#' silence.
+#'
 #' @param pings A data frame or lazy DuckDB table of cleaned pings: `vid`, `time`, and `lon`, `lat` for
-#'   `"dwell"`; for the other methods, the columns [rb_create_voyages()] needs.
+#'   `"dwell"` and `"visits"`; for the other methods, the columns [rb_create_voyages()] needs.
 #' @param ports An sf object of port polygons with `port_id`, and for `"dwell"` optionally `radius_out`
-#'   (metres; the departure radius, at least `radius_in`). Required for `"dwell"` and `"iapesca"`, optional for
-#'   `"cnr"`, not used by `"runs"` and `"jepol"` (they read `port_id` on the pings).
-#' @param method `"dwell"`, `"runs"`, `"jepol"`, `"cnr"` or `"iapesca"`.
+#'   (metres; the departure radius, at least `radius_in`). Required for `"dwell"`, `"visits"` and `"iapesca"`, optional
+#'   for `"cnr"`, not used by `"runs"` and `"jepol"` (they read `port_id` on the pings).
+#' @param method `"dwell"`, `"runs"`, `"jepol"`, `"cnr"`, `"iapesca"` or `"visits"`.
 #' @param min_dwell_s For `"dwell"`: the minimum time in port, in seconds (the default is 4 hours), where `min_dwell`
 #'   has no row for the port; or `"valley"`, set from the data (above).
 #' @param min_dwell_h Now `min_dwell_s`, in seconds, as the column of `min_dwell` is: the old name warns once a
 #'   session and will be removed in the next release.
 #' @param speed_kn For `"dwell"`: the speed of the time budget (above): `"vessel"` (the default) for each vessel's
-#'   own, a speed in knots, or `NULL` for no time budget.
+#'   own, a speed in knots, or `NULL` for no time budget. For `"visits"`: the speed it sails in and out at; with `NULL`
+#'   there are no visits from silences, and `dur_max_h` is the whole time from the ping before to the ping after.
 #' @param speed_fallback_kn For `speed_kn = "vessel"`: the speed of a vessel with too few legs to measure its own.
+#' @param silence_steps For `"visits"`: how many of its usual steps a vessel must have had left for a port in a silence
+#'   (above). `Inf` for no visits from silences.
 #' @param min_dwell For `"dwell"`: optional data frame `port_id`, `min_dwell_s`: a minimum per port, in seconds.
 #' @param radius_in For `"dwell"`: the arrival radius, metres.
-#' @param events For `"dwell"`: optional data frame or lazy table of port events: `vid`, `time`, `io` (`"I"`
-#'   arrival, `"U"` departure), `port_id`, `good` (logical, as [rb_flag_port_event()] adds it), and for `presence`
-#'   `lon`, `lat`.
+#' @param events For `"dwell"` and `"visits"`: optional data frame or lazy table of port events: `vid`, `time`, `io`
+#'   (`"I"` arrival, `"U"` departure; not needed for `"visits"`), `port_id`, `good` (logical, as [rb_flag_port_event()]
+#'   adds it), and for `presence` `lon`, `lat`. For `"visits"` any good event says that the vessel was in that port then.
 #' @param presence For `"dwell"` with `events`: `TRUE` takes each good event with a position into the pings the rules
 #'   read, as a report of the vessel at that place at that time (fishycode plan 048 §7.3): where a track's port events
 #'   were pings, a port call that stood on them stands on them as judged events, beside the pairs. An event with no
@@ -229,8 +281,8 @@
 #'   2026.11.01.1 this was `t_in_window`, which kept only the
 #'   port calls that begin in the window: the chunk after the edge dropped the rest of a port call begun before it,
 #'   so every port call over an edge was cut at the next chunk's first ping while the vessel was heard in port.
-#' @param crs_m For `"dwell"`: a metric CRS for the buffers (EPSG code). The default, 3575, suits the North
-#'   Atlantic.
+#' @param crs_m For `"dwell"` and `"visits"`: a metric CRS for the distances to the ports (EPSG code). The default, 3575,
+#'   suits the North Atlantic.
 #' @param ... For `"runs"`, `"jepol"`, `"cnr"` and `"iapesca"`: arguments of [rb_create_voyages()] (such as
 #'   `min_pings`, `max_dur_s`, `coast`, `cnr`, `iapesca`, or the ping columns `port_id` and `speed`).
 #' @param vid,time,lon,lat The ping columns, if named otherwise.
@@ -238,16 +290,17 @@
 #' @return One row per port call: `vid`, `year` (of `T_in`; a port call is not cut at New Year), `port_call_id`
 #'   (numbered per vessel by `T_in`, so a ping in a port call over New Year finds it by `vid` and `port_call_id`
 #'   alone), `port_id`, `T_in`, `T_out`, `dur_h`, `rule`, `evidence`, `T_in_ping`, `T_out_ping`, `T_in_ev`, `T_out_ev`,
-#'   `basis` (`"reconstructed"`). For the methods other than `"dwell"`, `rule` and `evidence` are the method,
+#'   `basis` (`"reconstructed"`). For `"runs"`, `"jepol"`, `"cnr"` and `"iapesca"`, `rule` and `evidence` are the method,
 #'   the event times are NA, and `edge` is `"start"` or `"end"` for a port call at the edge of a vessel's record (its
-#'   outer end is the vessel's first or last ping), NA for one between two voyages. A data frame for data frame input,
-#'   a lazy table for lazy input.
+#'   outer end is the vessel's first or last ping), NA for one between two voyages. For `"visits"`, `dur_max_h` follows
+#'   `dur_h` (above), and `edge` is as for those methods, or `"both"` for a vessel never heard outside the port. A data
+#'   frame for data frame input, a lazy table for lazy input (for `"visits"` a table already made).
 #' @family trip
 #' @export
 rb_create_port_calls <- function(
   pings,
   ports = NULL,
-  method = c("dwell", "runs", "jepol", "cnr", "iapesca"),
+  method = c("dwell", "runs", "jepol", "cnr", "iapesca", "visits"),
   min_dwell_s = 4 * 3600,
   min_dwell = NULL,
   radius_in = 2000,
@@ -258,6 +311,7 @@ rb_create_port_calls <- function(
   crs_m = 3575,
   speed_kn = "vessel",
   speed_fallback_kn = 6,
+  silence_steps = 2,
   ...,
   vid = vid,
   time = time,
@@ -285,8 +339,15 @@ rb_create_port_calls <- function(
   if (!isFALSE(presence) && method != "dwell") {
     stop("`presence` is for method \"dwell\".", call. = FALSE)
   }
+  if (method == "visits" && (!missing(min_dwell_s) || !is.null(min_dwell))) {
+    stop(
+      "Method \"visits\" keeps every visit, however short, so it takes no `min_dwell_s` or `min_dwell`. Choose among ",
+      "the visits by their length: `dplyr::filter(port_calls, dur_max_h >= 2)`.",
+      call. = FALSE
+    )
+  }
   .rb_scope()
-  if (method != "dwell") {
+  if (!method %in% c("dwell", "visits")) {
     v <- rb_create_voyages(
       pings,
       method = method,
@@ -311,7 +372,7 @@ rb_create_port_calls <- function(
   }
   if (...length() > 0) {
     stop(
-      "The arguments in `...` are for the methods other than \"dwell\".",
+      "The arguments in `...` are for the methods other than \"dwell\" and \"visits\".",
       call. = FALSE
     )
   }
@@ -329,7 +390,7 @@ rb_create_port_calls <- function(
     types = c(time = "time", lon = "numeric", lat = "numeric")
   )
   if (is.null(ports)) {
-    stop("Method \"dwell\" needs `ports`: the port polygons.", call. = FALSE)
+    stop(sprintf("Method \"%s\" needs `ports`: the port polygons.", method), call. = FALSE)
   }
   map <- .rb_cols(
     vid = {{ vid }},
@@ -337,6 +398,9 @@ rb_create_port_calls <- function(
     lon = {{ lon }},
     lat = {{ lat }}
   )
+  if (method == "visits") {
+    return(.rb_visits(pings, ports, map, events, window, crs_m, speed_kn, speed_fallback_kn, silence_steps))
+  }
   lazy_in <- inherits(pings, "tbl_lazy")
   con <- .rb_con_for(pings, events)
   .rb_extension(con, "spatial")
@@ -372,18 +436,7 @@ rb_create_port_calls <- function(
   }
   hg_nm <- .rb_register(con, hg, "rb_hg_")
 
-  if (!is.null(events)) {
-    if (!(is.data.frame(events) || inherits(events, "tbl_lazy"))) {
-      stop("`events` must be a data frame or a lazy DuckDB table.", call. = FALSE)
-    }
-    miss <- setdiff(c("vid", "time", "io", "port_id", "good"), colnames(events))
-    if (length(miss)) {
-      rlang::abort(c(
-        sprintf("`events` must have %s.", paste0("`", miss, "`", collapse = ", ")),
-        i = if ("good" %in% miss) "`good` says which events may be trusted: it is added by `rb_flag_port_event()`."
-      ))
-    }
-  }
+  .rb_check_events(events, c("vid", "time", "io", "port_id", "good"))
   if (!(is.logical(presence) && length(presence) == 1 && !is.na(presence))) {
     stop("`presence` must be TRUE or FALSE.", call. = FALSE)
   }
@@ -416,16 +469,7 @@ rb_create_port_calls <- function(
     )
   }
   budget <- !is.null(speed_kn)
-  if (
-    budget &&
-      !identical(speed_kn, "vessel") &&
-      !(is.numeric(speed_kn) && length(speed_kn) == 1 && speed_kn > 0)
-  ) {
-    stop(
-      "`speed_kn` must be NULL, a speed in knots or \"vessel\".",
-      call. = FALSE
-    )
-  }
+  .rb_check_speed_kn(speed_kn)
   valley <- identical(min_dwell_s, "valley")
   if (!valley && !(is.numeric(min_dwell_s) && length(min_dwell_s) == 1)) {
     stop(
@@ -445,24 +489,7 @@ rb_create_port_calls <- function(
       as.integer(crs_m)
     )
   }
-  spd_sql <- if (identical(speed_kn, "vessel")) {
-    sprintf(
-      ",
-legs AS (SELECT vid, 2 * 6371000 * asin(sqrt(pow(sin(radians(lead(lat) OVER w - lat) / 2), 2) +
-                cos(radians(lat)) * cos(radians(lead(lat) OVER w)) * pow(sin(radians(lead(lon) OVER w - lon) / 2), 2))) AS d,
-                epoch(lead(time) OVER w - time) AS dt
-         FROM seq WINDOW w AS (PARTITION BY vid ORDER BY rn)),
-spd0 AS (SELECT vid, count(*) AS n, quantile_cont(d / dt * 3600 / 1852, 0.75) AS v FROM legs
-         WHERE dt BETWEEN 60 AND 7200 AND d / dt * 3600 / 1852 BETWEEN 2 AND 30 GROUP BY vid),
-spd AS (SELECT v0.vid, CASE WHEN spd0.n >= 20 THEN spd0.v ELSE %f END AS v
-        FROM (SELECT DISTINCT vid FROM seq) v0 LEFT JOIN spd0 USING (vid))",
-      speed_fallback_kn
-    )
-  } else if (budget) {
-    sprintf(",\nspd AS (SELECT DISTINCT vid, %f AS v FROM seq)", speed_kn)
-  } else {
-    ""
-  }
+  spd_sql <- .rb_speed_ctes(speed_kn, speed_fallback_kn)
   pre <- sprintf(
     "
 WITH seq AS (SELECT vid, time, lon, lat, row_number() OVER (PARTITION BY vid ORDER BY time, lon, lat) AS rn FROM (%s)),
@@ -643,6 +670,56 @@ FROM st WHERE %s",
   out
 }
 
+# The port events both "dwell" and "visits" take: their columns, and that they have been judged.
+.rb_check_events <- function(events, need) {
+  if (is.null(events)) {
+    return(invisible())
+  }
+  if (!(is.data.frame(events) || inherits(events, "tbl_lazy"))) {
+    stop("`events` must be a data frame or a lazy DuckDB table.", call. = FALSE)
+  }
+  miss <- setdiff(need, colnames(events))
+  if (length(miss)) {
+    rlang::abort(c(
+      sprintf("`events` must have %s.", paste0("`", miss, "`", collapse = ", ")),
+      i = if ("good" %in% miss) "`good` says which events may be trusted: it is added by `rb_flag_port_event()`."
+    ))
+  }
+}
+.rb_check_speed_kn <- function(speed_kn) {
+  if (
+    !is.null(speed_kn) &&
+      !identical(speed_kn, "vessel") &&
+      !(is.numeric(speed_kn) && length(speed_kn) == 1 && speed_kn > 0)
+  ) {
+    stop(
+      "`speed_kn` must be NULL, a speed in knots or \"vessel\".",
+      call. = FALSE
+    )
+  }
+}
+# The CTE `spd` (vid, v): each vessel's speed in knots, from its pings in the CTE `seq` (vid, time, lon, lat, rn).
+.rb_speed_ctes <- function(speed_kn, speed_fallback_kn) {
+  if (identical(speed_kn, "vessel")) {
+    sprintf(
+      ",
+legs AS (SELECT vid, 2 * 6371000 * asin(sqrt(pow(sin(radians(lead(lat) OVER w - lat) / 2), 2) +
+                cos(radians(lat)) * cos(radians(lead(lat) OVER w)) * pow(sin(radians(lead(lon) OVER w - lon) / 2), 2))) AS d,
+                epoch(lead(time) OVER w - time) AS dt
+         FROM seq WINDOW w AS (PARTITION BY vid ORDER BY rn)),
+spd0 AS (SELECT vid, count(*) AS n, quantile_cont(d / dt * 3600 / 1852, 0.75) AS v FROM legs
+         WHERE dt BETWEEN 60 AND 7200 AND d / dt * 3600 / 1852 BETWEEN 2 AND 30 GROUP BY vid),
+spd AS (SELECT v0.vid, CASE WHEN spd0.n >= 20 THEN spd0.v ELSE %f END AS v
+        FROM (SELECT DISTINCT vid FROM seq) v0 LEFT JOIN spd0 USING (vid))",
+      speed_fallback_kn
+    )
+  } else if (!is.null(speed_kn)) {
+    sprintf(",\nspd AS (SELECT DISTINCT vid, %f AS v FROM seq)", speed_kn)
+  } else {
+    ""
+  }
+}
+
 # The minimum dwell from the data (rb_create_port_calls(min_dwell_s = "valley"), plan 031 ask a): the low point of
 # the density of the candidate calls' log lengths, between the highest mode under an hour (pass-throughs, the
 # vessel's runs through a port) and the highest mode over two hours (calls). Lengths under a minute or over two
@@ -670,7 +747,191 @@ FROM st WHERE %s",
   10^d$x[b[which.min(d$y[b])]]
 }
 
-# The port calls of the methods other than "dwell": the time in port between two voyages of one vessel, at the port
+# The port calls of method "visits" (fishycode plan 092 §13.4): every run of pings and good port events in one port, and
+# every silence between two pings outside the ports in which the vessel had time for a port. Nothing is dropped for its
+# length; the two lengths, heard (dur_h) and at most (dur_max_h), go with each.
+#
+# Two passes over the track: the vessel's speed and its usual step at sea first (one row a vessel and year), then the
+# runs and the silences. The step is that of the pings alone, by calendar year, since a vessel's reports grew from one
+# an hour to one a minute over the years. The result is made at once, also for a lazy table: it is small beside the
+# track, and the voyages read it more than once.
+.rb_visits <- function(pings, ports, map, events, window, crs_m, speed_kn, speed_fallback_kn, silence_steps) {
+  .rb_check_events(events, c("vid", "time", "port_id", "good"))
+  .rb_check_speed_kn(speed_kn)
+  if (!(is.numeric(silence_steps) && length(silence_steps) == 1 && !is.na(silence_steps) && silence_steps >= 0)) {
+    stop("`silence_steps` must be one number, 0 or more (`Inf` for no port calls from silences).", call. = FALSE)
+  }
+  lazy_in <- inherits(pings, "tbl_lazy")
+  con <- .rb_con_for(pings, events)
+  .rb_extension(con, "spatial")
+  hb <- sf::st_make_valid(sf::st_transform(ports, 4326))
+  p <- .rb_as_lazy(.rb_std_in(pings, map), con) |>
+    dplyr::select(vid, time, lon, lat) |>
+    dplyr::filter(!is.na(time), !is.na(lon), !is.na(lat))
+  p_sql <- .rb_ping_port_sql(p, hb, con)
+  silences <- !is.null(speed_kn) && is.finite(silence_steps)
+
+  # Each port in metres: its polygon, a point in it, and how far the polygon reaches from that point. The way from a
+  # ping to the polygon is at most the way to the point, and at least that less the reach.
+  gm <- sf::st_geometry(sf::st_transform(hb, crs_m))
+  pt <- suppressWarnings(sf::st_point_on_surface(gm))
+  xy <- sf::st_coordinates(pt)
+  hw <- data.frame(
+    port_id = hb$port_id,
+    poly_m = sf::st_as_text(gm, digits = 15),
+    x = xy[, 1],
+    y = xy[, 2],
+    reach = vapply(seq_along(gm), function(i) {
+      co <- sf::st_coordinates(gm[i])
+      max(sqrt((co[, 1] - xy[i, 1])^2 + (co[, 2] - xy[i, 2])^2))
+    }, numeric(1))
+  )
+  harb <- sprintf(
+    "(SELECT port_id AS pid, x, y, reach, ST_GeomFromText(poly_m) AS gm FROM %s)",
+    .rb_register(con, hw, "rb_hw_")
+  )
+  ev_sql <- if (is.null(events)) {
+    ""
+  } else {
+    sprintf(
+      "UNION ALL SELECT DISTINCT vid, time, NULL, NULL, port_id, 0 FROM (%s) WHERE good AND time IS NOT NULL AND port_id IS NOT NULL",
+      .rb_sql(.rb_as_lazy(.rb_side_in(events, map), con))
+    )
+  }
+
+  # pass 1: a row a vessel with its speed (y NULL), and a row a vessel and year with its usual step at sea
+  own <- .rb_temp_table(
+    con,
+    sprintf(
+      "
+WITH seq AS (SELECT *, row_number() OVER (PARTITION BY vid ORDER BY time, lon, lat) AS rn FROM (%s))%s,
+sea AS (SELECT vid, year(time) AS y, epoch(lead(time) OVER w - time) AS dt, port_id, lead(port_id) OVER w AS p9
+        FROM seq WINDOW w AS (PARTITION BY vid ORDER BY rn))
+SELECT vid, y, median(dt) AS step, NULL::DOUBLE AS v FROM sea
+WHERE port_id IS NULL AND p9 IS NULL AND dt > 0 GROUP BY vid, y%s",
+      p_sql,
+      .rb_speed_ctes(speed_kn, speed_fallback_kn),
+      if (is.null(speed_kn)) "" else "\nUNION ALL SELECT vid, NULL, NULL, v FROM spd"
+    )
+  )
+  # pass 2: the pings and events in port, each with what comes before and after it, and the silences at sea, longer
+  # than `silence_steps` steps. An event has no position of its own here: it is at its port.
+  near <- .rb_temp_table(
+    con,
+    sprintf(
+      "
+SELECT w.*, own.step FROM (
+  SELECT *, lag(port_id) OVER w AS p0, lag(time) OVER w AS t0, lag(lon) OVER w AS lon0, lag(lat) OVER w AS lat0,
+         lead(port_id) OVER w AS p9, lead(time) OVER w AS t9, lead(lon) OVER w AS lon9, lead(lat) OVER w AS lat9
+  FROM (SELECT vid, time, lon, lat, port_id, 1 AS ping FROM (%s) %s)
+  WINDOW w AS (PARTITION BY vid ORDER BY time, ping, lon, lat, port_id)) w
+LEFT JOIN (SELECT * FROM %s WHERE y IS NOT NULL) own ON own.vid = w.vid AND own.y = year(w.time)
+WHERE port_id IS NOT NULL OR (%s AND p9 IS NULL AND epoch(t9 - time) > %s * own.step)",
+      p_sql,
+      ev_sql,
+      own,
+      if (silences) "true" else "false",
+      if (silences) format(silence_steps, digits = 15) else "0"
+    )
+  )
+  to_m <- function(lon, lat) {
+    sprintf("ST_Transform(ST_Point(%s, %s), 'EPSG:4326', 'EPSG:%d', always_xy := true)", lon, lat, as.integer(crs_m))
+  }
+  # seconds to sail a way of d metres at the vessel's speed; none where the speed or the way is not known
+  sail <- function(d) sprintf("coalesce(%s / (v * 1852 / 3600), 0)", d)
+  sql <- sprintf(
+    "
+WITH harb AS MATERIALIZED %1$s,
+spd AS (SELECT vid, v FROM %2$s WHERE y IS NULL),
+-- the runs: a row in port opens one where the row before it was not in the same port
+r AS (SELECT *, sum(CASE WHEN p0 IS NOT DISTINCT FROM port_id THEN 0 ELSE 1 END)
+                  OVER (PARTITION BY vid ORDER BY time, ping, lon, lat, port_id ROWS UNBOUNDED PRECEDING) AS g
+      FROM %3$s WHERE port_id IS NOT NULL),
+v0 AS (SELECT vid, g, any_value(port_id) AS pid, min(time) AS T_in, max(time) AS T_out,
+              min(time) FILTER (ping = 1) AS T_in_ping, max(time) FILTER (ping = 1) AS T_out_ping,
+              min(time) FILTER (ping = 0) AS T_in_ev, max(time) FILTER (ping = 0) AS T_out_ev,
+              any_value(struct_pack(t := t0, lon := lon0, lat := lat0, pid := p0)) FILTER (p0 IS DISTINCT FROM port_id) AS b,
+              any_value(struct_pack(t := t9, lon := lon9, lat := lat9, pid := p9)) FILTER (p9 IS DISTINCT FROM port_id) AS a
+       FROM r GROUP BY vid, g),
+-- the way in and out: from the ping before and to the ping after, or from and to the port an event names
+v1 AS (SELECT v0.*, spd.v,
+              ST_Distance(CASE WHEN b.lon IS NULL THEN ST_Point(hb.x, hb.y) ELSE %4$s END, h.gm) AS d0,
+              ST_Distance(CASE WHEN a.lon IS NULL THEN ST_Point(ha.x, ha.y) ELSE %5$s END, h.gm) AS d9
+       FROM v0 LEFT JOIN spd USING (vid) LEFT JOIN harb h ON h.pid = v0.pid
+       LEFT JOIN harb hb ON hb.pid = v0.b.pid LEFT JOIN harb ha ON ha.pid = v0.a.pid),
+heard AS (SELECT vid, pid, T_in, T_out,
+                 CASE WHEN b.t IS NULL OR a.t IS NULL THEN 'inf'::DOUBLE
+                      ELSE epoch(a.t - b.t) - %6$s - %7$s END AS most_s,
+                 'visit' AS rule,
+                 CASE WHEN T_in_ev IS NULL THEN 'pings' WHEN T_in_ping IS NULL THEN 'events' ELSE 'events+pings' END AS evidence,
+                 T_in_ping, T_out_ping, T_in_ev, T_out_ev,
+                 CASE WHEN b.t IS NULL AND a.t IS NULL THEN 'both' WHEN b.t IS NULL THEN 'start' WHEN a.t IS NULL THEN 'end' END AS edge
+          FROM v1)",
+    harb,
+    own,
+    near,
+    to_m("b.lon", "b.lat"),
+    to_m("a.lon", "a.lat"),
+    sail("d0"),
+    sail("d9")
+  )
+  if (silences) {
+    # Of the ports a silence can hold, the one with the shortest way there and on. A port is measured only where its
+    # shortest possible way is not beyond the longest possible way to another.
+    sql <- sprintf(
+      "%s,
+s AS (SELECT *, row_number() OVER () AS k, ST_X(m0) AS x0, ST_Y(m0) AS y0, ST_X(m9) AS x9, ST_Y(m9) AS y9
+      FROM (SELECT n.vid, time AS t0, t9, epoch(t9 - time) AS dt, %s * step AS least_s, v * 1852 / 3600 AS ms, %s AS m0, %s AS m9
+            FROM %s n JOIN spd USING (vid) WHERE port_id IS NULL)),
+c0 AS (SELECT s.k, h.pid, h.reach, sqrt((x0 - x)^2 + (y0 - y)^2) + sqrt((x9 - x)^2 + (y9 - y)^2) AS way
+       FROM s JOIN harb h ON h.y BETWEEN s.y0 - (dt - least_s) * ms - h.reach AND s.y0 + (dt - least_s) * ms + h.reach),
+c1 AS (SELECT k, pid FROM (SELECT *, min(way) OVER (PARTITION BY k) AS most FROM c0) WHERE way - 2 * reach <= most),
+c2 AS (SELECT s.*, h.pid, ST_Distance(m0, h.gm) AS d0, ST_Distance(m9, h.gm) AS d9
+       FROM c1 JOIN s USING (k) JOIN harb h USING (pid)),
+c3 AS (SELECT * FROM c2 QUALIFY row_number() OVER (PARTITION BY k ORDER BY d0 + d9, pid) = 1),
+c4 AS (SELECT vid, pid, t0, t9, d0, d9, ms, CASE WHEN lag(t9) OVER w = t0 AND lag(pid) OVER w = pid THEN 0 ELSE 1 END AS new
+       FROM c3 WHERE dt - (d0 + d9) / ms > least_s WINDOW w AS (PARTITION BY vid ORDER BY t0)),
+-- silences one after another, with no other ping between them, at one port are one: a vessel moored just outside the
+-- polygon sends less often than at sea, and every step of it is a silence
+c5 AS (SELECT vid, any_value(pid) AS pid, any_value(ms) AS ms, min(t0) AS t0, max(t9) AS t9, arg_min(d0, t0) AS d0,
+              arg_max(d9, t9) AS d9
+       FROM (SELECT *, sum(new) OVER (PARTITION BY vid ORDER BY t0 ROWS UNBOUNDED PRECEDING) AS g FROM c4) GROUP BY vid, g),
+silent AS (SELECT vid, pid, t0 + to_microseconds(CAST(d0 / ms * 1e6 AS BIGINT)) AS T_in,
+                  t9 - to_microseconds(CAST(d9 / ms * 1e6 AS BIGINT)) AS T_out,
+                  epoch(t9 - t0) - (d0 + d9) / ms AS most_s, 'silence' AS rule, 'silence' AS evidence,
+                  NULL::TIMESTAMP AS T_in_ping, NULL::TIMESTAMP AS T_out_ping, NULL::TIMESTAMP AS T_in_ev,
+                  NULL::TIMESTAMP AS T_out_ev, NULL AS edge
+           FROM c5)",
+      sql,
+      format(silence_steps, digits = 15),
+      to_m("lon", "lat"),
+      to_m("lon9", "lat9"),
+      near
+    )
+  }
+  sql <- sprintf(
+    "%s
+SELECT vid, year(T_in) AS year, row_number() OVER (PARTITION BY vid ORDER BY T_in, T_out, pid) AS port_call_id,
+       pid AS port_id, T_in, T_out, epoch(T_out - T_in) / 3600 AS dur_h,
+       CASE WHEN most_s < epoch(T_out - T_in) THEN epoch(T_out - T_in) ELSE most_s END / 3600 AS dur_max_h, rule, evidence,
+       T_in_ping, T_out_ping, T_in_ev, T_out_ev, 'reconstructed' AS basis, edge
+FROM (SELECT * FROM heard%s) WHERE %s",
+    sql,
+    if (silences) " UNION ALL SELECT * FROM silent" else "",
+    .rb_window_sql(window)
+  )
+  # for a lazy table the result alone stays on the caller's connection; the steps are dropped as the call ends
+  out <- dplyr::tbl(con, .rb_temp_table(con, sql, keep = lazy_in))
+  out <- dplyr::rename(out, !!!stats::setNames(rlang::syms("vid"), map[["vid"]]))
+  if (lazy_in) {
+    return(out)
+  }
+  out <- dplyr::collect(out)
+  .rb_unregister(con)
+  .rb_as_given(out[order(out[[map[["vid"]]]], out$port_call_id), ], pings)
+}
+
+# The port calls of the methods cut from voyages: the time in port between two voyages of one vessel, at the port
 # the first ended in, else the port the second began from. The voyages come uncut at New Year (by_year = FALSE), so a
 # New Year cut at sea makes no port call; a split at sea or a silence with no port at either side makes none either,
 # since neither voyage end has a port. A vessel's opening and closing stays in port are port calls too (`edge`), and a
@@ -1089,7 +1350,8 @@ SELECT *, %s AS rb_year FROM ps",
 #'   `"jepol"` and `"cnr"` (NA at sea). For `"cnr"` also `speed` (knots, recorded) and `lon`, `lat`; for
 #'   `"iapesca"`, `lon` and `lat`.
 #' @param port_calls For `"dwell"`: port calls as returned by [rb_create_port_calls()]: `vid`, `port_id`, `T_in`,
-#'   `T_out`.
+#'   `T_out`. Every one of them parts two voyages, so give those that should: of the visits of its method `"visits"`,
+#'   which keeps the shortest too, for example `dplyr::filter(port_calls, dur_max_h >= 2)`.
 #' @param method `"dwell"`, `"runs"`, `"jepol"`, `"cnr"` or `"iapesca"`.
 #' @param min_pings Voyages with fewer pings are dropped. They are numbered before they are dropped, so the
 #'   numbers have gaps where a short voyage was. Default 10 for `"dwell"`, 1 (none dropped) otherwise.

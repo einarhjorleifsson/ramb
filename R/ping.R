@@ -1416,6 +1416,19 @@ rb_flag_ping_port <- function(pings, ports, keep = NULL, lon = lon, lat = lat) {
     pings <- .rb_with_rid(pings)
   }
   p <- .rb_as_lazy(.rb_std_in(pings, map), con)
+  sql <- .rb_ping_port_sql(p, ports, con, keep)
+  out <- .rb_std_out(dplyr::tbl(con, dplyr::sql(sql)), map)
+  if (lazy_in) {
+    return(.rb_hold(out))
+  }
+  out <- dplyr::collect(out)
+  .rb_unregister(con)
+  .rb_as_given(out, given, ".rb_rid")
+}
+
+# The query of rb_flag_ping_port() on lazy pings with `lon` and `lat`; the polygons are registered on `con`, in the
+# caller's scope. rb_create_port_calls(method = "visits") reads it too.
+.rb_ping_port_sql <- function(p, ports, con, keep = NULL) {
   hb <- sf::st_transform(ports, 4326)
   # WKB keeps the coordinates bit for bit; area (in degrees) only ranks two polygons that hold one ping
   hw <- data.frame(
@@ -1435,7 +1448,7 @@ rb_flag_ping_port <- function(pings, ports, keep = NULL, lon = lon, lat = lat) {
   # each position once against the polygons (the smallest, then the lowest port_id), the pings joined back on it; until
   # 2026.10.28.3 a row number and a window over every ping and column did this, which took 15 GB for a year of 37
   # million pings under DuckDB 2.0 (fishycode plan 049)
-  sql <- sprintf(
+  sprintf(
     "
 WITH p AS NOT MATERIALIZED (%s),
 h AS (SELECT * EXCLUDE (rb_wkb), ST_GeomFromWKB(rb_wkb) AS rb_g FROM %s),
@@ -1447,11 +1460,4 @@ SELECT p.*, m.* EXCLUDE (rb_lon, rb_lat) FROM p LEFT JOIN m ON p.lon = m.rb_lon 
     nm,
     kp
   )
-  out <- .rb_std_out(dplyr::tbl(con, dplyr::sql(sql)), map)
-  if (lazy_in) {
-    return(.rb_hold(out))
-  }
-  out <- dplyr::collect(out)
-  .rb_unregister(con)
-  .rb_as_given(out, given, ".rb_rid")
 }

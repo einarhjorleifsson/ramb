@@ -7,7 +7,7 @@
 rb_create_port_calls(
   pings,
   ports = NULL,
-  method = c("dwell", "runs", "jepol", "cnr", "iapesca"),
+  method = c("dwell", "runs", "jepol", "cnr", "iapesca", "visits"),
   min_dwell_s = 4 * 3600,
   min_dwell = NULL,
   radius_in = 2000,
@@ -18,6 +18,7 @@ rb_create_port_calls(
   crs_m = 3575,
   speed_kn = "vessel",
   speed_fallback_kn = 6,
+  silence_steps = 2,
   ...,
   vid = vid,
   time = time,
@@ -28,13 +29,13 @@ rb_create_port_calls(
 }
 \arguments{
 \item{pings}{A data frame or lazy DuckDB table of cleaned pings: \code{vid}, \code{time}, and \code{lon}, \code{lat} for
-\code{"dwell"}; for the other methods, the columns \code{\link[=rb_create_voyages]{rb_create_voyages()}} needs.}
+\code{"dwell"} and \code{"visits"}; for the other methods, the columns \code{\link[=rb_create_voyages]{rb_create_voyages()}} needs.}
 
 \item{ports}{An sf object of port polygons with \code{port_id}, and for \code{"dwell"} optionally \code{radius_out}
-(metres; the departure radius, at least \code{radius_in}). Required for \code{"dwell"} and \code{"iapesca"}, optional for
-\code{"cnr"}, not used by \code{"runs"} and \code{"jepol"} (they read \code{port_id} on the pings).}
+(metres; the departure radius, at least \code{radius_in}). Required for \code{"dwell"}, \code{"visits"} and \code{"iapesca"}, optional
+for \code{"cnr"}, not used by \code{"runs"} and \code{"jepol"} (they read \code{port_id} on the pings).}
 
-\item{method}{\code{"dwell"}, \code{"runs"}, \code{"jepol"}, \code{"cnr"} or \code{"iapesca"}.}
+\item{method}{\code{"dwell"}, \code{"runs"}, \code{"jepol"}, \code{"cnr"}, \code{"iapesca"} or \code{"visits"}.}
 
 \item{min_dwell_s}{For \code{"dwell"}: the minimum time in port, in seconds (the default is 4 hours), where \code{min_dwell}
 has no row for the port; or \code{"valley"}, set from the data (above).}
@@ -43,9 +44,9 @@ has no row for the port; or \code{"valley"}, set from the data (above).}
 
 \item{radius_in}{For \code{"dwell"}: the arrival radius, metres.}
 
-\item{events}{For \code{"dwell"}: optional data frame or lazy table of port events: \code{vid}, \code{time}, \code{io} (\code{"I"}
-arrival, \code{"U"} departure), \code{port_id}, \code{good} (logical, as \code{\link[=rb_flag_port_event]{rb_flag_port_event()}} adds it), and for \code{presence}
-\code{lon}, \code{lat}.}
+\item{events}{For \code{"dwell"} and \code{"visits"}: optional data frame or lazy table of port events: \code{vid}, \code{time}, \code{io}
+(\code{"I"} arrival, \code{"U"} departure; not needed for \code{"visits"}), \code{port_id}, \code{good} (logical, as \code{\link[=rb_flag_port_event]{rb_flag_port_event()}}
+adds it), and for \code{presence} \code{lon}, \code{lat}. For \code{"visits"} any good event says that the vessel was in that port then.}
 
 \item{presence}{For \code{"dwell"} with \code{events}: \code{TRUE} takes each good event with a position into the pings the rules
 read, as a report of the vessel at that place at that time (fishycode plan 048 §7.3): where a track's port events
@@ -71,13 +72,17 @@ whole series (what an edge costs, with the time budget too, is in \code{\link[=r
 port calls that begin in the window: the chunk after the edge dropped the rest of a port call begun before it,
 so every port call over an edge was cut at the next chunk's first ping while the vessel was heard in port.}
 
-\item{crs_m}{For \code{"dwell"}: a metric CRS for the buffers (EPSG code). The default, 3575, suits the North
-Atlantic.}
+\item{crs_m}{For \code{"dwell"} and \code{"visits"}: a metric CRS for the distances to the ports (EPSG code). The default, 3575,
+suits the North Atlantic.}
 
 \item{speed_kn}{For \code{"dwell"}: the speed of the time budget (above): \code{"vessel"} (the default) for each vessel's
-own, a speed in knots, or \code{NULL} for no time budget.}
+own, a speed in knots, or \code{NULL} for no time budget. For \code{"visits"}: the speed it sails in and out at; with \code{NULL}
+there are no visits from silences, and \code{dur_max_h} is the whole time from the ping before to the ping after.}
 
 \item{speed_fallback_kn}{For \code{speed_kn = "vessel"}: the speed of a vessel with too few legs to measure its own.}
+
+\item{silence_steps}{For \code{"visits"}: how many of its usual steps a vessel must have had left for a port in a silence
+(above). \code{Inf} for no visits from silences.}
 
 \item{...}{For \code{"runs"}, \code{"jepol"}, \code{"cnr"} and \code{"iapesca"}: arguments of \code{\link[=rb_create_voyages]{rb_create_voyages()}} (such as
 \code{min_pings}, \code{max_dur_s}, \code{coast}, \code{cnr}, \code{iapesca}, or the ping columns \code{port_id} and \code{speed}).}
@@ -91,10 +96,11 @@ session and will be removed in the next release.}
 One row per port call: \code{vid}, \code{year} (of \code{T_in}; a port call is not cut at New Year), \code{port_call_id}
 (numbered per vessel by \code{T_in}, so a ping in a port call over New Year finds it by \code{vid} and \code{port_call_id}
 alone), \code{port_id}, \code{T_in}, \code{T_out}, \code{dur_h}, \code{rule}, \code{evidence}, \code{T_in_ping}, \code{T_out_ping}, \code{T_in_ev}, \code{T_out_ev},
-\code{basis} (\code{"reconstructed"}). For the methods other than \code{"dwell"}, \code{rule} and \code{evidence} are the method,
+\code{basis} (\code{"reconstructed"}). For \code{"runs"}, \code{"jepol"}, \code{"cnr"} and \code{"iapesca"}, \code{rule} and \code{evidence} are the method,
 the event times are NA, and \code{edge} is \code{"start"} or \code{"end"} for a port call at the edge of a vessel's record (its
-outer end is the vessel's first or last ping), NA for one between two voyages. A data frame for data frame input,
-a lazy table for lazy input.
+outer end is the vessel's first or last ping), NA for one between two voyages. For \code{"visits"}, \code{dur_max_h} follows
+\code{dur_h} (above), and \code{edge} is as for those methods, or \code{"both"} for a vessel never heard outside the port. A data
+frame for data frame input, a lazy table for lazy input (for \code{"visits"} a table already made).
 }
 \description{
 A step-1 builder of the fishing-activity flow: the port calls, the times a vessel spends in port. Port calls
@@ -105,6 +111,8 @@ and voyages (\code{\link[=rb_create_voyages]{rb_create_voyages()}}) are the two 
 \item \code{"dwell"}: a port call is elapsed time at a port, in port for at least a minimum time (\code{min_dwell_s}), from
 any of three rules on the pings and, optionally, from declared port events (below). \code{\link[=rb_create_voyages]{rb_create_voyages()}}
 with \code{method = "dwell"} cuts the track at these port calls.
+\item \code{"visits"}: every visit to a port, however short, with its length, and the silences that can hold one (below). None
+is dropped; you choose among them by their length.
 \item \code{"runs"}, \code{"jepol"}, \code{"cnr"}, \code{"iapesca"}: a port call is the time in port between two voyages of the
 method (\code{\link[=rb_create_voyages]{rb_create_voyages()}}, whose arguments for these methods go in \code{...}), from the end of one voyage
 to the start of the next, at the port the first ended in, else the port the second began from. Where
@@ -156,11 +164,60 @@ pings inside a port, and every silence that begins within \code{radius_in} of on
 log lengths between the mode under an hour (pass-throughs) and the mode over two hours (calls). It is returned
 as the attribute \code{min_dwell_s}, in seconds, and said in a message.
 
-A ping takes the port among those whose \code{radius_out} buffer holds it, preferring one whose
+For \code{"dwell"}, a ping takes the port among those whose \code{radius_out} buffer holds it, preferring one whose
 \code{radius_in} buffer also holds it, then the nearest. Seeds are extended over the contiguous inside pings
 at either end and merged; port calls from pings and from events are merged in time. \code{rule} names the
 strongest evidence: event_pair > tag_then_gap > tag_span > gap_near_port > span_budget > gap_budget.
 }
+\section{Every visit}{
+
+Method \code{"visits"} has two rules and drops nothing:
+\enumerate{
+\item A visit is a run of pings inside one port's polygon and, with \code{events}, of good port events that name it. One
+ping, or one event, is enough. A ping takes the port that holds it, as in \code{\link[=rb_flag_ping_port]{rb_flag_ping_port()}}.
+\item A silence between two pings outside the ports is a visit too, if the vessel had time for one: time to sail to a
+port and on, at its own speed (\code{speed_kn}), with more than \code{silence_steps} of its usual steps left. Its usual step
+is the median time between two of its pings at sea, by calendar year. The port is the one with the shortest way
+there and on. Silences one after another at one port are one visit: that is a vessel moored just outside the
+polygon.
+}
+
+\code{rule} says which of the two it was, \code{"visit"} or \code{"silence"}, and \code{evidence} on what (\code{"pings"}, \code{"events"},
+\code{"events+pings"}, \code{"silence"}). Each has two lengths. \code{dur_h} is from \code{T_in} to \code{T_out}, the first and the last time
+the vessel is known to have been there, so the least it can have been. \code{dur_max_h} is the most: from the ping before
+to the ping after, less the time to sail in and out; it is \code{Inf} where the vessel's record begins or ends in port.
+For a silence nothing was heard: \code{T_in} and \code{T_out} are the earliest and the latest it can have been there, and the
+two lengths are the same.
+
+Choose the visits that part your voyages when you cut them, for example those that can have lasted two hours:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{calls <- rb_create_port_calls(pings, ports, method = "visits")
+rb_create_voyages(pings, dplyr::filter(calls, dur_max_h >= 2), min_pings = 1)
+}\if{html}{\out{</div>}}
+
+\emph{What the length tells.} On the tracks of the Icelandic fleet in 2014, 2018, 2021 and 2023 the vessel's own system
+had reported 6 \% of the visits under 5 minutes, 8 \% of those of 5 to 15 minutes, 43 \% at 15 to 30 minutes, 66 \% at
+half an hour to an hour, 87 \% at one to two hours and 99 \% of those over four. So a visit of a few minutes is mostly a
+vessel passing through the port's area. There is no length at which visits begin.
+
+\emph{What \code{silence_steps} does.} The same four years from the pings alone, with the port reports as the answer. Found: of
+the visits that a report proves and no ping in port shows, those that a silence finds at that port; in brackets, of
+those reported over two hours or more. Right: of the silences taken, those that overlap a visit to that port; in
+brackets, to any port. The reports miss some short visits, so the true share right is higher.\tabular{llll}{
+   \code{silence_steps} \tab Track \tab Found \tab Right \cr
+   1 \tab as it is \tab 78 to 82 \% (90 to 94 \%) \tab 45 to 85 \% (49 to 88 \%) \cr
+   2 \tab as it is \tab 71 to 78 \% (90 to 94 \%) \tab 79 to 89 \% (86 to 92 \%) \cr
+   3 \tab as it is \tab 66 to 75 \% (90 to 94 \%) \tab 85 to 89 \% (91 to 93 \%) \cr
+   2 \tab a ping an hour \tab 29 to 38 \% (75 to 76 \%) \tab 75 to 81 \% (93 to 96 \%) \cr
+   2 \tab a ping in two hours \tab 25 to 33 \% (67 to 69 \%) \tab 72 to 78 \% (94 to 96 \%) \cr
+}
+
+
+A fixed time in place of the vessel's own step (15 minutes) did as well on the tracks as they are, but with a ping an
+hour or in two hours (2018) only 22 to 26 \% of the silences it took were a visit. \code{Inf} takes no visit from a
+silence.
+}
+
 \seealso{
 Other trip:
 \code{\link[=rb_add_trip_gear]{rb_add_trip_gear()}},

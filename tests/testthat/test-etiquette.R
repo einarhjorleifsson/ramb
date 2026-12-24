@@ -933,6 +933,17 @@ etiquette_cases <- local({
       note = "dansk EX_1 and EX_4, every 2nd ping; `ports` is sf, cut to the ports near the tracks (all 942 take 7 s)."
     ),
     list(
+      fn = "rb_create_port_calls",
+      main = "pings",
+      args = function() {
+        list(pings = fresh(dk), ports = fresh(dk_ports), method = "visits")
+      },
+      shape = "new",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "method visits; `ports` is sf."
+    ),
+    list(
       fn = "rb_merge_port_calls",
       main = "calls",
       args = function() list(calls = fresh(dk_chunk_calls)),

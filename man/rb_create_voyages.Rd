@@ -35,7 +35,8 @@ rb_create_voyages(
 \code{"iapesca"}, \code{lon} and \code{lat}.}
 
 \item{port_calls}{For \code{"dwell"}: port calls as returned by \code{\link[=rb_create_port_calls]{rb_create_port_calls()}}: \code{vid}, \code{port_id}, \code{T_in},
-\code{T_out}.}
+\code{T_out}. Every one of them parts two voyages, so give those that should: of the visits of its method \code{"visits"},
+which keeps the shortest too, for example \code{dplyr::filter(port_calls, dur_max_h >= 2)}.}
 
 \item{method}{\code{"dwell"}, \code{"runs"}, \code{"jepol"}, \code{"cnr"} or \code{"iapesca"}.}
 

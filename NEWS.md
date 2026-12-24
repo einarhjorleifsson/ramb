@@ -1,3 +1,17 @@
+# ramb 2026.12.24.1
+
+- New: `rb_create_port_calls(method = "visits")` keeps every visit to a port, however short, with its length, and drops
+  none; you choose among them when you cut the voyages, `dplyr::filter(port_calls, dur_max_h >= 2)`. A visit is a run of
+  pings and good port events in one port. A silence is one too, where the vessel had time to sail to a port and on, at
+  its own speed, with more than `silence_steps = 2` of its own usual steps left. It has no least time in port, no radius
+  round the port and no fixed length of silence. Each visit has the least and the most it can have lasted (`dur_h`,
+  `dur_max_h`). On four years of the Icelandic fleet (2014, 2018, 2021 and 2023), a landing has an arrival in its port
+  that day or the day before on 97.6 to 98.1 % of the days, with the vessels' port reports as events. From pings alone it
+  is 91.2 to 93.5 % with every visit and 88.8 to 91.2 % with those of two hours or more; `"dwell"` at two hours gives 87.6
+  to 91.0 % and `"runs"` 47.0 to 77.4 %. So at two hours the two do alike, and what is won is the short visits. The help
+  page says what a visit's length tells, and what moving `silence_steps` does. The other methods and the default,
+  `"dwell"`, are unchanged.
+
 # ramb 2026.12.24
 
 - New: `rb_create_vessel_key()` says which vessel each tracking unit is, and when, from what is said of it (labels: a
