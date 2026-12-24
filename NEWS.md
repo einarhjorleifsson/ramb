@@ -1,3 +1,13 @@
+# ramb 2026.12.24.5
+
+- New: `rb_flag_ping_impossible(method = "longest")`, the longest track: of a vessel's pings, the most that one vessel
+  could have sailed stay, every step at `kn_max` or less, and the others are flagged `"impossible"`. It has no anchor and
+  no gap. A forward scan that has taken a wrong place for the vessel's flags the good pings after it until the vessel
+  could have sailed back, which is days where the wrong place is far off; this one does not.
+- `rb_flag_ping()` uses it, and its flags are now `"invalid"`, `"impossible"` and `"duplicate"`. On tracks with planted
+  faults (`dansk_truth`) it finds 47 % of the wrong positions at a ping a minute and flags 8 good pings in 10,000, where
+  the scan it replaces found 45 % and flagged 12; at a ping every 6 minutes 35 % and 24, where it was 34 % and 165.
+
 # ramb 2026.12.24.4
 
 - New: `rb_flag_ping(evidence = TRUE)` keeps with each impossible ping the legs to the nearest pings of the track on
@@ -8,7 +18,7 @@
 
 - New: `rb_flag_ping()` is step 0 in one call. Put the pings of every source that hears a vessel in one table; it takes
   each vessel's pings as one track and labels each ping usable or not: a placeholder position (`"invalid"`), a position
-  the vessel could not have reached (`"forward"`, `"anchor"`), one of two pings at the same time (`"duplicate"`). The
+  the vessel could not have reached (`"impossible"`), one of two pings at the same time (`"duplicate"`). The
   track is the pings whose `ping_flag` is `NA`; no row is dropped. It holds two set values, the fastest a vessel can go
   (`kn_max = 40`) and the shortest time a leg is taken to last (`min_dt_s = 60`), and its help page says what moving
   each does on tracks with planted faults. No leg of the track it leaves is faster than `kn_max`. It is

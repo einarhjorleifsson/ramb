@@ -667,7 +667,7 @@ rb_flag_ping_duplicate <- function(
 #' erodes good pings beside a fault it cannot resolve, `"forward"` loses a stretch when the first ping after a gap is
 #' wrong (fishycode plan 062 step 3, decision 276).
 #'
-#' Every method but `"sda"` ends in a forward scan, which keeps the last ping it kept as its anchor and blames the
+#' Every method but `"longest"` and `"sda"` ends in a forward scan, which keeps the last ping it kept as its anchor and blames the
 #' next ping it cannot reach, and every ping after until the vessel could have covered the jump. When the anchor is
 #' the wrong one (a port event placed off the berth, a copy of a report written at another time), the good pings after
 #' it are flagged for it. With `anchor = "vote"` the pings after the jump decide which end is wrong: of the `vote_n`
@@ -713,6 +713,12 @@ rb_flag_ping_duplicate <- function(
 #'     while the leg that skips it is not ("local_spike"; the first and last ping of a track or of a stretch after a
 #'     gap: their one leg), repeated on the pings left; then a forward scan with the same limit ("local_forward").
 #'     The constants are set by hand, passed in `...` (`k`, `factor`, `margin_kn`, `margin_m`).
+#'   * `"longest"`: the longest track. Of a vessel's pings, the most that one vessel could have sailed stay, every step
+#'     from one to the next at `kn_max` or less; of two tracks as long, the one that sails the shorter way. The others
+#'     are flagged `"impossible"`. It has no anchor, so no wrong ping costs the good ones after it, however long it lasts
+#'     and however far off it is, and a silence of any length is judged. It takes only `kn_max` and `min_dt_s`
+#'     (`max_gap_s`, `anchor` and `noise_nm` are not for it; `feed` names the pings of the evidence).
+#'     [rb_flag_ping()] uses it.
 #'   * `"sda"`, `"fwdbwd"` and `"sequential"`: withdrawn; they warn, and go in the next release. `"sda"` is
 #'     `"clean"`'s first stage alone; `"fwdbwd"` a ping too fast both from the previous and to the next; `"sequential"`
 #'     equals `"forward"` at 30 times its time.
@@ -772,8 +778,8 @@ rb_flag_ping_duplicate <- function(
 #'
 #' @return `x` with `ping_flag` and `ping_flag_basis` added or updated: the same type, the same rows; with `evidence =
 #'   TRUE`, the evidence columns too. The stage in `ping_flag`: `"vmask"`, `"spike"` and `"forward"` (`"clean"`),
-#'   `"forward"`, or `"local_spike"` and `"local_forward"`; with `anchor = "vote"`, also `"anchor"` or
-#'   `"local_anchor"`, an anchor the pings after a jump found wrong. The basis of a flag this call makes is
+#'   `"forward"`, `"impossible"` (`"longest"`), or `"local_spike"` and `"local_forward"`; with `anchor = "vote"`, also
+#'   `"anchor"` or `"local_anchor"`, an anchor the pings after a jump found wrong. The basis of a flag this call makes is
 #'   `"recorded"` where the vessel's recorded
 #'   speed set the limit (`"local"`), `"ceiling"` where the vessel's own ceiling did (`limits`), and `"track"` where the
 #'   fixed limit did.
@@ -803,7 +809,7 @@ rb_flag_ping_duplicate <- function(
 #' rb_flag_ping_impossible(d, evidence = TRUE)[4, ]
 rb_flag_ping_impossible <- function(
   x,
-  method = c("clean", "forward", "local", "sda", "fwdbwd", "sequential"),
+  method = c("clean", "forward", "local", "longest", "sda", "fwdbwd", "sequential"),
   ...,
   kn_max = 25,
   min_dt_s = 10,
@@ -869,7 +875,20 @@ rb_flag_ping_impossible <- function(
   if (method %in% c("sda", "fwdbwd", "sequential")) {
     .rb_withdrawn_method(method)
   }
-  if (has_feed && !method %in% c("clean", "sda", "forward", "local")) {
+  if (method == "longest") {
+    not <- c("max_gap_s", "noise_nm")[c(!missing(max_gap_s) && is.finite(max_gap_s), !missing(noise_nm) && noise_nm > 0)]
+    if (length(not) || ...length()) {
+      stop(
+        "The method \"longest\" takes `kn_max` and `min_dt_s` alone, not ",
+        paste0("`", c(not, ...names()), "`", collapse = " and "),
+        ".",
+        call. = FALSE
+      )
+    }
+    max_gap_s <- Inf
+    noise_nm <- 0
+  }
+  if (has_feed && !method %in% c("clean", "sda", "forward", "local", "longest")) {
     stop(
       "`feed` (the noise floor between feeds) is used by the methods \"clean\", \"forward\" and \"local\", not \"",
       method,
@@ -1078,6 +1097,10 @@ rb_flag_ping_impossible <- function(
         basis <- stats::setNames(o$whack_basis, o$.rb_i)
         judged <- stats::setNames(o$whack_v, o$.rb_i)
         stats::setNames(o$whack_local, o$.rb_i)
+      },
+      longest = {
+        o <- .rb_whack_longest(s, kn_max = kn_max, min_dt_s = min_dt_s)
+        stats::setNames(ifelse(o$whack, "impossible", NA_character_), o$.rb_i)
       },
       fwdbwd = {
         o <- .rb_whack_fwdbwd(s, kn_max = kn_max, min_dt_s = min_dt_s)

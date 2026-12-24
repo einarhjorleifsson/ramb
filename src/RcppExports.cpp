@@ -170,6 +170,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// whack_longest_cpp
+LogicalVector whack_longest_cpp(IntegerVector vid, NumericVector time, NumericVector lon, NumericVector lat, double ms_max, double min_dt);
+RcppExport SEXP _ramb_whack_longest_cpp(SEXP vidSEXP, SEXP timeSEXP, SEXP lonSEXP, SEXP latSEXP, SEXP ms_maxSEXP, SEXP min_dtSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< IntegerVector >::type vid(vidSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type time(timeSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type lon(lonSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type lat(latSEXP);
+    Rcpp::traits::input_parameter< double >::type ms_max(ms_maxSEXP);
+    Rcpp::traits::input_parameter< double >::type min_dt(min_dtSEXP);
+    rcpp_result_gen = Rcpp::wrap(whack_longest_cpp(vid, time, lon, lat, ms_max, min_dt));
+    return rcpp_result_gen;
+END_RCPP
+}
 // whack_sda_cpp
 IntegerVector whack_sda_cpp(NumericVector lat, NumericVector lon, NumericVector time, IntegerVector grp, double vmax, NumericVector ang, NumericVector distlim, NumericVector speedlim, double vmask_min_dist, double min_dt, IntegerVector feed, double noise_m);
 RcppExport SEXP _ramb_whack_sda_cpp(SEXP latSEXP, SEXP lonSEXP, SEXP timeSEXP, SEXP grpSEXP, SEXP vmaxSEXP, SEXP angSEXP, SEXP distlimSEXP, SEXP speedlimSEXP, SEXP vmask_min_distSEXP, SEXP min_dtSEXP, SEXP feedSEXP, SEXP noise_mSEXP) {
@@ -202,6 +218,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ramb_whack_forward_vote_cpp", (DL_FUNC) &_ramb_whack_forward_vote_cpp, 10},
     {"_ramb_whack_local_v_cpp", (DL_FUNC) &_ramb_whack_local_v_cpp, 20},
     {"_ramb_whack_local_cpp", (DL_FUNC) &_ramb_whack_local_cpp, 14},
+    {"_ramb_whack_longest_cpp", (DL_FUNC) &_ramb_whack_longest_cpp, 6},
     {"_ramb_whack_sda_cpp", (DL_FUNC) &_ramb_whack_sda_cpp, 12},
     {NULL, NULL, 0}
 };

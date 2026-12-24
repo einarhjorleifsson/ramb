@@ -65,8 +65,8 @@ feed's copy when several feeds report the same fix.
 
 ### All of it in one call
 
-[rb_flag_ping()](../reference/rb_flag_ping.html) runs the three with one setting each: the forward scan, with the pings
-after a jump deciding which end of it is wrong, and of two pings at one time one kept. It takes two numbers, the
+[rb_flag_ping()](../reference/rb_flag_ping.html) runs the three with one setting each: of a vessel's
+pings the most that one vessel could have sailed stay, and of two pings at one time one. It takes two numbers, the
 fastest any vessel goes and the shortest time a leg is taken to last. Where several sources hear the vessel, put their
 pings in one table and name the column that says which (`feed`), the most trusted first (`priority`): all of a
 vessel's pings are then judged as one track.

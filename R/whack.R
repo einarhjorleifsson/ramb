@@ -307,6 +307,26 @@
   x
 }
 
+# The longest track (method "longest"; src/whack_longest.cpp): of each vessel's pings the most that one vessel could have
+# sailed at kn_max, a step shorter than min_dt_s counting as min_dt_s. A ping with no position or time is not judged and
+# is no part of a track. Returns d sorted by (vid, time, lon, lat) with whack (TRUE = not on the track).
+.rb_whack_longest <- function(d, kn_max = 40, min_dt_s = 60) {
+  g <- match(d$vid, unique(d$vid))
+  d <- d[order(g, as.numeric(d$time), d$lon, d$lat), , drop = FALSE]
+  i <- which(!is.na(d$time) & !is.na(d$lon) & !is.na(d$lat))
+  keep <- whack_longest_cpp(
+    match(d$vid[i], unique(d$vid)),
+    as.numeric(d$time[i]),
+    d$lon[i],
+    d$lat[i],
+    ms_max = kn_max * 0.514444,
+    min_dt = min_dt_s
+  )
+  d$whack <- FALSE
+  d$whack[i] <- !keep
+  d
+}
+
 # .whack_clean_df -------------------------------------------------------------
 # The recommended recipe, on a data frame: .rb_whack_sda (judges each ping
 # from both sides, so a bad ping is not adopted as an anchor) followed by
