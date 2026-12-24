@@ -68,10 +68,12 @@ when the others land. Read the four counts together. On Iceland's fleet, 3,014 u
 2023, counted in each year) whose vessel a second source had confirmed:
 \itemize{
 \item As a check of a label it seldom says no to a right one: the unit was there on more days than not for all but 24.
-\item It says yes to many wrong ones too, so to choose between vessels take the one with the largest share of days
-there, \code{there / (there + not_there + silent + no_landing)}, where that is more than half. It named 2,787 of the
-units, 98.1 \% of them rightly (96.1 \% in the poorest year). The one with the most days there was right for 86.8 \%:
-a vessel that lands more often has more days there by chance.
+\item It says yes to many wrong ones too, so to name a vessel ask for more than a yes. In one year the one with the
+largest share of days there, \code{there / (there + not_there + silent + no_landing)}, where that is more than half,
+named 2,787 of the units, 98.1 \% of them rightly (96.1 \% in the poorest year); the one with the most days there was
+right for 86.8 \%, as a vessel that lands more often has more days there by chance. Over many years the share
+misleads: a boat met on 3 of 3 days beats the unit's own vessel at 1,500 of 1,505. \code{\link[=rb_create_vessel_key]{rb_create_vessel_key()}}, which
+makes the choice, takes the days there less the days not there, and asks for a fewest number of days.
 }
 
 A pair is returned if in some period the unit was there on most of the days the vessel landed, or if it is in
@@ -94,6 +96,7 @@ l <- data.frame(
 rb_link_vessel_landings(x, l, "unit", "vid", pairs = data.frame(unit = 7, vid = 2))
 }
 \seealso{
-\code{\link[=rb_link_vessel_tracks]{rb_link_vessel_tracks()}}, the other witness. \code{\link[=rb_link_trip_landings]{rb_link_trip_landings()}} links trips to landings once the
+\code{\link[=rb_link_vessel_tracks]{rb_link_vessel_tracks()}}, the other witness, and \code{\link[=rb_create_vessel_key]{rb_create_vessel_key()}}, which says from both which
+vessel a unit is. \code{\link[=rb_link_trip_landings]{rb_link_trip_landings()}} links trips to landings once the
 vessels are known.
 }

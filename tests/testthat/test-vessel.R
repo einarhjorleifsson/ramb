@@ -1,5 +1,5 @@
-# vessel.R: rb_link_vessel_tracks() by both methods and rb_link_vessel_landings(), each against a plain computation in
-# R, data frame = lazy.
+# vessel.R: rb_link_vessel_tracks() by both methods, rb_link_vessel_landings() and rb_create_vessel_key(), each against
+# a plain computation in R, data frame = lazy.
 
 vt_track <- function(
   id,
@@ -449,4 +449,254 @@ test_that("landings equal a plain computation, data frame = lazy, and take ids o
   names(x)[1] <- "vid"
   s <- rb_link_vessel_landings(x, l, pairs = data.frame(vid_x = 1, vid_y = 1))
   expect_true(all(c("vid_x", "vid_y") %in% names(s)))
+})
+
+# the rule of rb_create_vessel_key() as it is written on its help page, unit by unit, for ids `unit` and `vid`, months
+vk_brute <- function(x, labels, witnesses, min_days = 10) {
+  day <- function(t) as.Date(t, tz = "UTC")
+  next_month <- function(p) seq(p, by = "month", length.out = 2)[2]
+  ev <- do.call(rbind, lapply(seq_along(witnesses), function(i) cbind(w = i, as.data.frame(witnesses[[i]]))))
+  first <- tapply(day(x$time), x$unit, min)
+  last <- tapply(day(x$time), x$unit, max)
+  heard <- function(u) as.Date(c(first[[as.character(u)]], last[[as.character(u)]]), origin = "1970-01-01")
+  ok <- vapply(seq_len(nrow(ev)), function(i) {
+    h <- heard(ev$unit[i])
+    ev$period[i] <= h[2] && next_month(ev$period[i]) > h[1] && ev$there[i] + ev$not_there[i] > 0
+  }, TRUE)
+  ev <- ev[ok, ]
+  # a pair's own time by each witness, and its days there less those not there in all of it
+  own_time <- function(ev) {
+    own <- lapply(split(ev, list(ev$unit, ev$vid, ev$w), drop = TRUE), function(g) {
+      seen <- g$period[g$there > g$not_there]
+      if (length(seen) == 0) {
+        return(NULL)
+      }
+      h <- g[g$period >= min(seen) & g$period <= max(seen), ]
+      data.frame(
+        unit = g$unit[1], vid = g$vid[1], w = g$w[1], p1 = min(seen), p2 = max(seen),
+        there = sum(h$there), net = sum(h$there) - sum(h$not_there)
+      )
+    })
+    own <- do.call(rbind, own)
+    own[own$net > 0, ]
+  }
+  own <- own_time(ev)
+  out <- list()
+  for (u in sort(unique(x$unit))) {
+    h <- heard(u)
+    lb <- labels[labels$unit == u, ]
+    names_ <- unique(lb$vid)
+    # 1. the stretches
+    if (nrow(lb) == 0) {
+      st <- data.frame(vid = NA, d1 = h[1])
+    } else {
+      late <- day(lb$date) > h[2]
+      if (all(late)) {
+        st <- lb[order(lb$date, lb$vid), ][1, ]
+        st <- data.frame(vid = st$vid, d1 = h[1])
+      } else {
+        lb <- lb[!late, ]
+        lb$d1 <- pmax(day(lb$date), h[1])
+        lb <- lb[order(lb$d1, -as.numeric(lb$date), lb$vid), ]
+        lb <- lb[!duplicated(lb$d1), ]
+        st <- lb[c(TRUE, lb$vid[-1] != lb$vid[-nrow(lb)]), c("vid", "d1")]
+        st$d1[1] <- h[1]
+      }
+    }
+    st$d2 <- c(st$d1[-1] - 1, h[2])
+    e <- ev[ev$unit == u, ]
+    e$at <- pmax(e$period, h[1])
+    e$s <- findInterval(as.numeric(e$at), as.numeric(st$d1))
+    for (i in seq_len(nrow(e))) {
+      s <- e$s[i] + 1
+      if (s <= nrow(st) && st$vid[s] == e$vid[i] && st$d1[s] < next_month(e$period[i])) {
+        e$s[i] <- s
+      }
+    }
+    # 2. in each stretch, the time when a vessel that a label names is seen; 3. outside it another may be named
+    e$label <- e$vid %in% names_
+    e$open <- vapply(seq_len(nrow(e)), function(i) {
+      seen <- e$period[e$s == e$s[i] & e$label & e$there > e$not_there]
+      length(seen) == 0 || e$period[i] < min(seen) || e$period[i] > max(seen)
+    }, TRUE)
+    here <- if (any(e$open)) own_time(e[e$open, ]) else own[0, ]
+    e$named <- vapply(seq_len(nrow(e)), function(i) {
+      o <- here[here$vid == e$vid[i] & here$w == e$w[i], ]
+      if (!e$open[i] || e$label[i] || is.null(o) || nrow(o) == 0) {
+        return(FALSE)
+      }
+      around <- function(d) d[d$p1 <= o$p1 & d$p2 >= o$p2, ]
+      a <- around(own[own$vid == o$vid & own$w == o$w & own$unit != u, ])
+      b <- around(here[here$w <= o$w & here$vid != o$vid, ])
+      o$there >= min_days &&
+        !any(a$net > o$net | (a$net == o$net & a$unit < u)) &&
+        !any(b$w < o$w | b$net > o$net | (b$net == o$net & b$vid < o$vid))
+    }, TRUE)
+    pc <- list()
+    for (s in seq_len(nrow(st))) {
+      es <- e[e$s == s, ]
+      es <- es[es$there > es$not_there & (es$label | es$named), ]
+      es <- es[order(es$period, es$w, -(es$there - es$not_there), !es$label, es$vid), ]
+      es <- es[!duplicated(es$period), ]
+      if (nrow(es) == 0) {
+        # 4. nobody seen: the label stands
+        pc[[s]] <- data.frame(vid = st$vid[s], d1 = st$d1[s], said = st$vid[s])
+      } else {
+        es <- es[c(TRUE, es$vid[-1] != es$vid[-nrow(es)]), ]
+        pc[[s]] <- data.frame(vid = es$vid, d1 = c(st$d1[s], pmax(es$period, st$d1[s])[-1]), said = st$vid[s])
+      }
+    }
+    pc <- do.call(rbind, pc)
+    pc$said <- !is.na(pc$vid) & pc$vid == pc$said
+    g <- cumsum(c(TRUE, !mapply(identical, pc$vid[-1], pc$vid[-nrow(pc)])))
+    ky <- data.frame(unit = u, vid = pc$vid[!duplicated(g)], d1 = pc$d1[!duplicated(g)])
+    ky$d2 <- c(ky$d1[-1] - 1, h[2])
+    said <- tapply(pc$said, g, any)
+    ky[c("basis", "witness")] <- NA_character_
+    ky[c("there", "not_there")] <- NA_real_
+    for (i in seq_len(nrow(ky))) {
+      in_it <- vapply(seq_len(nrow(e)), function(j) {
+        identical(e$vid[j], ky$vid[i]) && e$period[j] <= ky$d2[i] && next_month(e$period[j]) > ky$d1[i]
+      }, TRUE)
+      f <- e[in_it, ]
+      f <- f[f$w == suppressWarnings(min(f$w)), ]
+      if (nrow(f) > 0) {
+        ky$there[i] <- sum(f$there)
+        ky$not_there[i] <- sum(f$not_there)
+        ky$witness[i] <- names(witnesses)[f$w[1]]
+      }
+      ky$basis[i] <- if (is.na(ky$vid[i])) {
+        "none"
+      } else if (!ky$vid[i] %in% names_) {
+        "witness"
+      } else if (nrow(f) == 0) {
+        "unchecked"
+      } else if (ky$there[i] <= ky$not_there[i]) {
+        "doubted"
+      } else if (said[[i]]) {
+        "label"
+      } else {
+        "other_label"
+      }
+    }
+    out[[length(out) + 1]] <- ky
+  }
+  do.call(rbind, out)[c("unit", "vid", "d1", "d2", "basis", "there", "not_there", "witness")]
+}
+
+test_that("the key: a label borne out, a late one, a vessel unnamed, a boat in company", {
+  m <- function(i) seq(as.Date("2024-01-01"), by = "month", length.out = 12)[i]
+  heard <- function(u) data.frame(unit = u, time = as.POSIXct(c("2024-01-05", "2024-12-20"), tz = "UTC"))
+  wit <- function(unit, vid, months, there, not_there = 0) {
+    data.frame(unit = unit, vid = vid, period = m(months), there = there, not_there = not_there)
+  }
+  key <- function(...) rb_create_vessel_key(heard(1), ..., id_x = "unit", id_y = "vid")
+  said <- function(vid, date) data.frame(unit = 1, vid = vid, date = as.Date(date))
+  # labels alone: the first reaches back, the next holds from its day, one after the unit's last day is not heard
+  r <- key(said(c(1, 2, 3), c("2024-03-01", "2024-07-10", "2025-06-01")))
+  expect_named(r, c("unit", "vid", "d1", "d2", "basis", "there", "not_there", "witness"))
+  expect_equal(r$vid, c(1, 2))
+  expect_equal(r$d1, as.Date(c("2024-01-05", "2024-07-10")))
+  expect_equal(r$d2, as.Date(c("2024-07-09", "2024-12-20")))
+  expect_equal(r$basis, rep("unchecked", 2))
+  # but where it is the only one, it holds for all of the time
+  expect_equal(key(said(3, "2025-06-01"))$vid, 3)
+  # the label of vessel 2 came in September, the vessel in June
+  w <- rbind(wit(1, 1, 1:5, 4), wit(1, 2, 6:12, 3), wit(1, 1, 6:12, 0, 2))
+  r <- key(said(c(1, 2), c("2024-01-01", "2024-09-15")), list(landed = w))
+  expect_equal(r$vid, c(1, 2))
+  expect_equal(r$d1[2], as.Date("2024-06-01"))
+  expect_equal(r$basis, c("label", "label"))
+  expect_equal(r$there, c(20, 21))
+  # one table may be given as it is, and is then named by its number
+  expect_equal(key(said(1, "2024-01-01"), wit(1, 1, 1:5, 4))$witness, "1")
+  # a unit back with the vessel of an earlier label
+  r <- key(said(c(1, 2), c("2024-01-01", "2024-03-01")), rbind(wit(1, 1, 1:12, 4), wit(1, 2, 3:12, 0, 4)))
+  expect_equal(r[c("vid", "basis")], data.frame(vid = 1, basis = "label"), ignore_attr = TRUE)
+  # a label with everything against it: another vessel, on min_days or more, in its place; nobody, and it stands
+  w <- rbind(wit(1, 1, 1:12, 0, 4), wit(1, 5, 1:3, 4))
+  expect_equal(key(said(1, "2024-01-01"), w)[c("vid", "basis")], data.frame(vid = 5, basis = "witness"), ignore_attr = TRUE)
+  expect_equal(key(said(1, "2024-01-01"), w, min_days = 13)$basis, "doubted")
+  expect_equal(key(said(1, "2024-01-01"), w, min_days = Inf)$vid, 1)
+  # its vessel seen until May, another from July on, which no label names; one there on too few days is not named
+  w <- rbind(wit(1, 1, 1:5, 4), wit(1, 1, 6:12, 0, 2), wit(1, 5, 7:12, 4))
+  r <- key(said(1, "2024-01-01"), w)
+  expect_equal(r[c("vid", "d1")], data.frame(vid = c(1, 5), d1 = as.Date(c("2024-01-05", "2024-07-01"))), ignore_attr = TRUE)
+  expect_equal(r$basis, c("label", "witness"))
+  expect_equal(key(said(1, "2024-01-01"), w, min_days = 25)$vid, 1)
+  # a boat met all along, and once after the label's vessel was last seen, is judged on that once
+  expect_equal(key(said(1, "2024-01-01"), rbind(wit(1, 1, 1:11, 4), wit(1, 5, 1:12, 3)))$vid, 1)
+  # a label borne out is not given up for a vessel that was there more
+  expect_equal(key(said(1, "2024-01-01"), rbind(wit(1, 1, 1:12, 3, 1), wit(1, 5, 1:12, 9)))$vid, 1)
+  # no label: the vessel there most in its own time, not the boat that keeps it company, and nobody on too few days
+  w <- rbind(wit(1, 6, 1:12, 9), wit(1, 7, 3:6, 8))
+  expect_equal(key(NULL, w)[c("vid", "basis")], data.frame(vid = 6, basis = "witness"), ignore_attr = TRUE)
+  expect_equal(key(NULL, wit(1, 7, 3, 9))[c("vid", "basis")], data.frame(vid = NA_real_, basis = "none"), ignore_attr = TRUE)
+  # a vessel that is another unit's more is not this one's
+  r <- rb_create_vessel_key(rbind(heard(1), heard(2)), NULL, rbind(wit(1, 6, 3:6, 5), wit(2, 6, 1:12, 9)), "unit", "vid")
+  expect_equal(r$vid, c(NA, 6))
+  # the first witness that can say anything decides
+  w <- list(beside = wit(1, 1, 1:12, 0, 5), landed = wit(1, 1, 1:12, 8))
+  expect_equal(key(said(1, "2024-01-01"), w)$basis, "doubted")
+  expect_equal(key(said(1, "2024-01-01"), rev(w))[c("basis", "witness")], data.frame(basis = "label", witness = "landed"), ignore_attr = TRUE)
+  expect_error(key(), "labels")
+  expect_error(key(said(1, "2024-01-01")[-3]), "date")
+  expect_error(key(said(1, "2024-01-01"), list(near = data.frame(unit = 1, vid = 1))), "witnesses\\$near")
+  expect_error(key(said(1, "2024-01-01"), period = NULL), "period")
+  expect_error(key(said(1, "2024-01-01"), min_days = "ten"), "min_days")
+  # ids of one name
+  r <- rb_create_vessel_key(
+    dplyr::rename(heard(1), vid = unit),
+    data.frame(vid_x = 1, vid_y = 9, date = as.Date("2024-01-01"))
+  )
+  expect_equal(r$vid_y, 9)
+})
+
+test_that("the key equals a plain computation of its rule, data frame = lazy", {
+  set.seed(11)
+  months <- seq(as.Date("2023-01-01"), by = "month", length.out = 24)
+  units <- 1:40
+  t0 <- as.POSIXct("2023-01-01", tz = "UTC")
+  x <- tibble::tibble(
+    unit = rep(units, each = 2),
+    time = t0 + 86400 * as.vector(rbind(sample(0:200, 40, TRUE), sample(300:729, 40, TRUE)))
+  )
+  # each unit is one vessel, half of them another later; labels late, false or missing; neighbours met now and then
+  one <- sample(1:30, 40, TRUE)
+  two <- ifelse(stats::runif(40) < 0.5, sample(1:30, 40, TRUE), one)
+  change <- sample(6:20, 40, TRUE)
+  labels <- tibble::tibble(
+    unit = c(units, units, units),
+    vid = c(one, two, sample(1:30, 40, TRUE)),
+    date = t0 + 86400 * c(sample(-50:100, 40, TRUE), change * 30 + sample(-60:90, 40, TRUE), sample(-50:900, 40, TRUE))
+  )
+  labels <- labels[c(stats::runif(80) < 0.6, stats::runif(40) < 0.3), ]
+  witness <- function(p_right, p_other) {
+    all <- expand.grid(period = months, unit = units, vid = 1:30)
+    is_it <- all$vid == ifelse(match(all$period, months) < change[all$unit], one[all$unit], two[all$unit])
+    all$there <- stats::rbinom(nrow(all), ifelse(is_it, 5, 2), ifelse(is_it, p_right, p_other))
+    all$not_there <- stats::rbinom(nrow(all), 3, ifelse(is_it, 0.1, 0.6))
+    all[stats::runif(nrow(all)) < ifelse(is_it, 0.7, 0.15), c("unit", "vid", "period", "there", "not_there")]
+  }
+  w <- list(beside = witness(0.8, 0.15), landed = witness(0.6, 0.3))
+  w$beside <- w$beside[w$beside$unit %% 2 == 0, ]
+  # and some units that no witness ever saw with anyone, with a label and without
+  w <- lapply(w, function(d) transform(d, there = ifelse(unit > 32, 0, there)))
+  f <- function(x, labels, w, ...) {
+    r <- dplyr::collect(rb_create_vessel_key(x, labels, w, "unit", "vid", ...))
+    as.data.frame(r[order(r$unit, r$d1), ])
+  }
+  for (n in c(3, 10, Inf)) {
+    b <- vk_brute(x, labels, w, n)
+    r <- f(x, labels, w, min_days = n)
+    expect_equal(r, b, ignore_attr = TRUE)
+    expect_equal(f(as_lazy(x), as_lazy(labels), lapply(w, as_lazy), min_days = n), b, ignore_attr = TRUE)
+  }
+  b <- vk_brute(x, labels, w, 3)
+  expect_setequal(b$basis, c("label", "other_label", "witness", "unchecked", "doubted", "none"))
+  # a unit's rows follow each other from its first day to its last
+  expect_true(all(dplyr::lead(r$d1)[-nrow(r)] == r$d2[-nrow(r)] + 1 | diff(r$unit) != 0))
+  # the order of the rows given does not matter
+  mix <- function(d) d[sample(nrow(d)), ]
+  expect_equal(f(mix(x), mix(labels), lapply(w, mix), min_days = Inf), r, ignore_attr = TRUE)
 })

@@ -40,7 +40,7 @@
 }
 
 .rb_steps <- list(
-  # vessel: which ids of two position feeds are one vessel
+  # vessel: which ids of two position feeds are one vessel, and which vessel each tracking unit is
   .rb_step(
     "rb_link_vessel_tracks",
     "vessel",
@@ -66,6 +66,15 @@
     "time",
     c("there", "not_there", "silent", "no_landing"),
     after = "rb_flag_ping_port"
+  ),
+  .rb_step(
+    "rb_create_vessel_key",
+    "vessel",
+    "builder",
+    "x",
+    "time",
+    c("d1", "d2", "basis", "there", "not_there", "witness"),
+    after = "rb_link_vessel_landings"
   ),
   # step 0: the streams' clocks (clock.R), before any speed or turn is derived across streams
   .rb_step(

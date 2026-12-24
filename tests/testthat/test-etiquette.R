@@ -1616,6 +1616,20 @@ etiquette_cases <- local({
       note = "one row per (unit, vid, period): days there, not there, silent and with no landing."
     ),
     list(
+      fn = "rb_create_vessel_key",
+      main = "x",
+      args = function() {
+        x <- tibble::tibble(unit = rep(1:3, each = 2), time = utc("2024-01-10 12:00") + 86400 * rep(c(0, 200), 3))
+        labels <- data.frame(unit = c(1, 1, 2), vid = c(11, 12, 13), date = as.Date(c("2024-01-01", "2024-05-01", NA)))
+        landed <- data.frame(unit = 3, vid = 14, period = as.Date("2024-02-01"), there = 12, not_there = 0)
+        list(x = add_rid(x), labels = labels, witnesses = list(landed = landed), id_x = "unit", id_y = "vid")
+      },
+      shape = "new",
+      lazy = TRUE,
+      sf = FALSE,
+      note = "one row per unit and time with one vessel: its first and last day, on what basis, and the days there."
+    ),
+    list(
       fn = "rb_calc_distance",
       main = "x",
       args = function() {

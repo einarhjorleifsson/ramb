@@ -383,10 +383,12 @@ rb_link_vessel_tracks <- function(
 #' 2023, counted in each year) whose vessel a second source had confirmed:
 #'
 #' * As a check of a label it seldom says no to a right one: the unit was there on more days than not for all but 24.
-#' * It says yes to many wrong ones too, so to choose between vessels take the one with the largest share of days
-#'   there, `there / (there + not_there + silent + no_landing)`, where that is more than half. It named 2,787 of the
-#'   units, 98.1 % of them rightly (96.1 % in the poorest year). The one with the most days there was right for 86.8 %:
-#'   a vessel that lands more often has more days there by chance.
+#' * It says yes to many wrong ones too, so to name a vessel ask for more than a yes. In one year the one with the
+#'   largest share of days there, `there / (there + not_there + silent + no_landing)`, where that is more than half,
+#'   named 2,787 of the units, 98.1 % of them rightly (96.1 % in the poorest year); the one with the most days there was
+#'   right for 86.8 %, as a vessel that lands more often has more days there by chance. Over many years the share
+#'   misleads: a boat met on 3 of 3 days beats the unit's own vessel at 1,500 of 1,505. [rb_create_vessel_key()], which
+#'   makes the choice, takes the days there less the days not there, and asks for a fewest number of days.
 #'
 #' A pair is returned if in some period the unit was there on most of the days the vessel landed, or if it is in
 #' `pairs`: give the pairs an existing key or label names there.
@@ -404,7 +406,8 @@ rb_link_vessel_tracks <- function(
 #' @return One row per (id_x, id_y, period): the two ids (named as in `x` and `landings`, with `_x` and `_y` added when
 #'   the names are the same), `period` (the period's first day; `NA` for `period = NULL`), and the number of days
 #'   `there`, `not_there`, `silent` and `no_landing`. A data frame for data frame `x`, a lazy table for lazy `x`.
-#' @seealso [rb_link_vessel_tracks()], the other witness. [rb_link_trip_landings()] links trips to landings once the
+#' @seealso [rb_link_vessel_tracks()], the other witness, and [rb_create_vessel_key()], which says from both which
+#'   vessel a unit is. [rb_link_trip_landings()] links trips to landings once the
 #'   vessels are known.
 #' @export
 #'
@@ -531,4 +534,338 @@ rb_link_vessel_landings <- function(
   FROM ev GROUP BY ALL"
   )
   .rb_out(con, sql, lazy_in, by = c(out_x, out_y, "period"), given = x)
+}
+
+# The match is step 3 of fishycode's plan 092 (section 13). Its rule was chosen by trying versions of it on Iceland's
+# fleet: against the trial's answer, and with labels hidden or falsified (fishycode's study 2026-12-24-the-match).
+
+#' Create the key of which vessel each tracking unit is, and when
+#'
+#' A source knows a vessel by a number of its own: a transponder's, an MMSI, a logger's. This says which vessel each such
+#' unit is, from two kinds of evidence. **Labels** say it: a vessel number written on the unit, the holder of its call
+#' sign or MMSI in a register, each with the day it was stated. **Witnesses** check it, in days there against days not
+#' there: was the unit beside the vessel ([rb_link_vessel_tracks()] with `method = "days"`), and in port where the
+#' vessel landed ([rb_link_vessel_landings()])? Every unit of `x` gets an answer for all of the time it was heard, with
+#' its `basis`; a unit can pass from one vessel to another.
+#'
+#' # The rule
+#'
+#' 1. A label holds from the day it was stated until the next one; the first also holds back to the unit's first day.
+#' 2. In that time the witnesses look for the vessels that the unit's labels name, period by period. The one that was
+#'    there on more days than not is the unit's vessel, and it changes in the period where another of them is first
+#'    seen. The witnesses can so correct a label that came late, or that names a vessel that has left.
+#' 3. Before the first and after the last period in which one of them was seen, and in all of the time if none was, the
+#'    witnesses may name another vessel: one that was there on more days than not, and on `min_days` or more, from the
+#'    first period it is seen in that time to the last. No other unit may have been that vessel's on more days in all of
+#'    its time, nor another vessel that unit's: a boat that keeps company with a vessel is not taken for it.
+#' 4. Where nobody was seen, the label stands, and `basis` says that it was not confirmed. A unit with no label has no
+#'    vessel then.
+#'
+#' The witnesses are asked in the order they are given, and the first that can say anything about a vessel in a period
+#' decides. Give the most direct first: being heard beside comes before a landing.
+#'
+#' # What to give it
+#'
+#' One source at a time. Where two sources check each other, begin with the one whose labels are best (usually MMSIs,
+#' from a register); then match the other with both witnesses; then the first again (see the examples). In the first
+#' round only the landings can speak, and they should name nobody: `min_days = Inf` lets them check labels and no more.
+#' A ferry lands no catch, and a boat that uses its port would be taken for it.
+#'
+#' Leave out what is not a vessel (a shore station, a net buoy) and labels known to be wrong. Give the labels' pairs as
+#' `pairs` to both witnesses, so that a label that is never borne out is told, and leave pings in port out of the first
+#' ([rb_flag_ping_port()]).
+#'
+#' # How well it does
+#'
+#' On Iceland's units of 2007 to 2026, 688 million pings, it gives 99.97 % of them the vessel that a longer rule gave
+#' from the same labels, the register's years and a hand-made list. Of 864 vessel-years with a logger on board, which no
+#' witness used, 855 got the logger's vessel.
+#'
+#' For a harder test, labels that the witnesses had borne out were hidden or falsified. The shares are of the units'
+#' pings:
+#'
+#' | labels | units | their own vessel | another | nobody |
+#' |:--|--:|--:|--:|--:|
+#' | hidden on a fifth of the units | 869 | 95.4 % | 0.9 % | 3.7 % |
+#' | hidden on every unit of one source | 2,256 | 99.4 % | 0.1 % | 0.5 % |
+#' | hidden on every unit of both | 4,318 | 83.7 % | 2.0 % | 14.3 % |
+#' | false on a tenth of the units | 423 | 88.2 % | 11.8 % | 0.0 % |
+#' | units with two vessels, only the first one's kept | 87 | 90.9 % | 9.1 % | 0.0 % |
+#' | units with two vessels, only the last one's kept | 87 | 98.3 % | 1.7 % | 0.0 % |
+#'
+#' So labels are needed, but not on every unit, and a false or a missing one is mostly found out.
+#'
+#' `min_days` is the one set value, and it matters only where no label is borne out. With the labels of a fifth of the
+#' units hidden, 1 day gives another vessel on 7.5 % of the pings, 5 days on 2.3 %, 10 days on 0.9 % and 20 days on
+#' 0.2 %, while from 5 to 20 days the share that is right stays at 95 %; at 40 days it begins to fall. A unit heard for a
+#' shorter time than `min_days` needs a label. Raise it where an error is worse than a gap. Counting by quarter or by
+#' year in place of month agrees as well, to within 0.01 % of the pings.
+#'
+#' @param x A data frame or lazy DuckDB table with the unit's id and `time`: its pings, or a row for each day it was
+#'   heard. Only the first and the last day are read.
+#' @param labels A data frame or lazy table with the unit, the vessel and the date the label was stated, one row a
+#'   statement, or `NULL` for none. Of two made on one day the later in time holds. The id columns are named as in the
+#'   result.
+#' @param witnesses A named list of tables, the most direct first, each with the unit, the vessel, `period`, `there` and
+#'   `not_there`, as the two functions above return them. One table alone may be given as it is. An empty list leaves the
+#'   labels unchecked.
+#' @param id_x,id_y The id columns of the unit and of the vessel.
+#' @param date The column of the statement's date (or time) in `labels`.
+#' @param period The period the witnesses were counted by: `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`. A
+#'   change that no label dates is placed at the start of one.
+#' @param min_days The fewest days there for the witnesses to name a vessel that no label names. `Inf`: they name none.
+#' @return One row for each unit and time with one vessel: the two ids (named as given, with `_x` and `_y` added when the
+#'   names are the same; the vessel is `NA` where nobody is named), `d1` and `d2`, its first and last day, and
+#'
+#' * `basis`: `"label"`, the label holds and was borne out; `"other_label"`, another vessel that a label of the unit
+#'   names was; `"witness"`, named by the witnesses alone; `"unchecked"`, the label stands and no witness could say;
+#'   `"doubted"`, the label stands against the witnesses; `"none"`, nobody is named;
+#' * `there` and `not_there`: the days, by the first witness that could say; and `witness`, its name.
+#'
+#'   A unit's rows follow each other without a gap. A data frame for data frame `x`, a lazy table for lazy `x`.
+#' @seealso [rb_link_vessel_tracks()] and [rb_link_vessel_landings()], the witnesses.
+#' @export
+#'
+#' @examples
+#' day <- function(d) as.Date("2024-01-01") + d
+#' # unit 7 is heard for a year. Its label says vessel 1; from July on, vessel 2 is there
+#' x <- data.frame(unit = 7, time = as.POSIXct(day(c(0, 365)), tz = "UTC"))
+#' labels <- data.frame(unit = 7, vid = c(1, 2), date = day(c(0, 300)))
+#' landed <- data.frame(
+#'   unit = 7,
+#'   vid = rep(1:2, each = 12),
+#'   period = seq(day(0), by = "month", length.out = 12),
+#'   there = c(rep(4, 6), rep(0, 6), rep(0, 6), rep(5, 6)),
+#'   not_there = c(rep(0, 6), rep(3, 6), rep(3, 6), rep(0, 6))
+#' )
+#' rb_create_vessel_key(x, labels, list(landed = landed), "unit", "vid")
+#'
+#' \dontrun{
+#' # two sources that check each other: units with a number of their own, and MMSIs from a register
+#' in_key <- dplyr::join_by(mmsi, dplyr::between(day, d1, d2))
+#' landed <- rb_link_vessel_landings(ais, landings, "mmsi", "vid", pairs = mmsi_labels)
+#' ais_key <- rb_create_vessel_key(ais, mmsi_labels, landed, "mmsi", "vid", min_days = Inf)
+#' ais_vid <- dplyr::inner_join(dplyr::mutate(ais, day = as.Date(time)), ais_key, in_key)
+#' key <- rb_create_vessel_key(
+#'   units,
+#'   labels,
+#'   list(
+#'     beside = rb_link_vessel_tracks(units, ais_vid, "unit", "vid", method = "days", pairs = labels),
+#'     landed = rb_link_vessel_landings(units, landings, "unit", "vid", pairs = labels)
+#'   ),
+#'   id_x = "unit",
+#'   id_y = "vid"
+#' )
+#' }
+rb_create_vessel_key <- function(
+  x,
+  labels = NULL,
+  witnesses = list(),
+  id_x = "vid",
+  id_y = "vid",
+  date = "date",
+  period = "month",
+  min_days = 10
+) {
+  for (a in c("id_x", "id_y", "date")) {
+    v <- get(a)
+    if (!is.character(v) || length(v) != 1 || is.na(v)) {
+      stop("`", a, "` must be one column name.", call. = FALSE)
+    }
+  }
+  if (is.null(period)) {
+    stop("`period` must be the period the witnesses were counted by, not NULL.", call. = FALSE)
+  }
+  .rb_check_period(period)
+  if (!is.numeric(min_days) || length(min_days) != 1 || is.na(min_days)) {
+    stop("`min_days` must be one number.", call. = FALSE)
+  }
+  .rb_check_input(
+    x,
+    "rb_create_vessel_key",
+    also = stats::setNames(id_x, id_x),
+    types = c(time = "time")
+  )
+  if (is.data.frame(witnesses) || inherits(witnesses, "tbl_lazy")) {
+    witnesses <- list(witnesses)
+  }
+  if (is.null(labels) && length(witnesses) == 0) {
+    stop("Give `labels`, `witnesses` or both: nothing else says which vessel a unit is.", call. = FALSE)
+  }
+  out_x <- if (id_x == id_y) paste0(id_x, "_x") else id_x
+  out_y <- if (id_x == id_y) paste0(id_y, "_y") else id_y
+  if (!is.null(labels)) {
+    .rb_need_cols(labels, "labels", c(out_x, out_y, date))
+  }
+  said <- names(witnesses)
+  if (is.null(said)) {
+    said <- rep("", length(witnesses))
+  }
+  said <- ifelse(is.na(said) | said == "", as.character(seq_along(witnesses)), said)
+  for (i in seq_along(witnesses)) {
+    .rb_need_cols(
+      witnesses[[i]],
+      paste0("witnesses$", said[i]),
+      c(out_x, out_y, "period", "there", "not_there")
+    )
+  }
+  lazy_in <- inherits(x, "tbl_lazy")
+  con <- do.call(.rb_con_for, c(list(x, labels), unname(witnesses)))
+  .rb_scope()
+  q <- function(v) .rb_q(con, v)
+  u <- q(out_x)
+  v <- q(out_y)
+  wit_sql <- vapply(
+    seq_along(witnesses),
+    function(i) {
+      sprintf(
+        "SELECT %d AS rb_w, %s AS rb_u, %s AS rb_v, %s AS rb_p, there AS rb_t, not_there AS rb_n FROM (%s)",
+        i,
+        u,
+        v,
+        .rb_period_sql(period, "period"),
+        .rb_in_sql(witnesses[[i]], con)
+      )
+    },
+    ""
+  )
+  lab_sql <- if (is.null(labels)) {
+    # no labels: an empty table, of the witnesses' types
+    sprintf("SELECT rb_u, rb_v, CAST(NULL AS TIMESTAMP) AS rb_at FROM (%s) WHERE false", wit_sql[1])
+  } else {
+    sprintf(
+      "SELECT %s AS rb_u, %s AS rb_v, CAST(%s AS TIMESTAMP) AS rb_at FROM (%s)",
+      u,
+      v,
+      q(date),
+      .rb_in_sql(labels, con)
+    )
+  }
+  if (length(witnesses) == 0) {
+    wit_sql <- sprintf(
+      "SELECT 1 AS rb_w, rb_u, rb_v, CAST(NULL AS DATE) AS rb_p, 0 AS rb_t, 0 AS rb_n FROM (%s) WHERE false",
+      lab_sql
+    )
+  }
+  wit_sql <- paste(wit_sql, collapse = "\n    UNION ALL ")
+  fewest <- if (is.infinite(min_days)) "CAST('Infinity' AS DOUBLE)" else min_days
+  witness <- if (length(said) == 0) {
+    "CAST(NULL AS VARCHAR)"
+  } else {
+    paste0(
+      "CASE rb_w ",
+      paste(sprintf("WHEN %d THEN %s", seq_along(said), as.character(DBI::dbQuoteString(con, said))), collapse = " "),
+      " END"
+    )
+  }
+  # Which of two pairs was there more, net of the days not there; the lower id where they are alike
+  more <- function(id) .rb_fill("(o.rb_net > c.rb_net OR (o.rb_net = c.rb_net AND o.{id} < c.{id}))")
+  # un the units, their first and last day; lb the labels, nm the pairs they name; st the stretches, a label each
+  # ev the evidence by period, one row a witness; es the same, in its stretch: the one the period begins in, or the next
+  #    if that begins within the period and says so
+  # lt the time in a stretch when a vessel the labels name is seen; op the evidence outside it, where another may be named
+  # ow, oo a pair's own time by a witness, of all the evidence and of op; cw the pairs the witnesses may name
+  # sn the vessel seen in each period
+  # pc a stretch's pieces: each vessel from the period it is first seen, the first from the start; or the label
+  # ky neighbours that are one vessel, joined
+  sql <- .rb_fill(
+    "
+  WITH un AS MATERIALIZED (
+    SELECT {q(id_x)} AS rb_u, min(CAST(time AS DATE)) AS rb_a, max(CAST(time AS DATE)) AS rb_b
+    FROM ({.rb_in_sql(x, con)}) WHERE {q(id_x)} IS NOT NULL AND time IS NOT NULL GROUP BY 1),
+  lb AS MATERIALIZED (
+    SELECT rb_u, rb_v, rb_at, rb_a, rb_b, CAST(rb_at AS DATE) > rb_b AS rb_late
+    FROM ({lab_sql}) JOIN un USING (rb_u) WHERE rb_v IS NOT NULL AND rb_at IS NOT NULL),
+  nm AS MATERIALIZED (SELECT DISTINCT rb_u, rb_v FROM lb),
+  l1 AS (
+    SELECT rb_u, rb_v, rb_a, rb_b, rb_d
+    FROM (SELECT *, CASE WHEN rb_late THEN rb_a ELSE greatest(CAST(rb_at AS DATE), rb_a) END AS rb_d
+          FROM lb QUALIFY NOT rb_late OR bool_and(rb_late) OVER (PARTITION BY rb_u))
+    QUALIFY row_number() OVER (
+      PARTITION BY rb_u, rb_d ORDER BY CASE WHEN rb_late THEN -epoch(rb_at) ELSE epoch(rb_at) END DESC, rb_v) = 1),
+  l2 AS (SELECT * FROM l1 QUALIFY rb_v IS DISTINCT FROM lag(rb_v) OVER (PARTITION BY rb_u ORDER BY rb_d)),
+  st AS MATERIALIZED (
+    SELECT rb_u, rb_v, CASE WHEN row_number() OVER w = 1 THEN rb_a ELSE rb_d END AS rb_d1,
+           coalesce(lead(rb_d) OVER w - 1, rb_b) AS rb_d2
+    FROM l2 WINDOW w AS (PARTITION BY rb_u ORDER BY rb_d)
+    UNION ALL SELECT rb_u, NULL, rb_a, rb_b FROM un WHERE rb_u NOT IN (SELECT rb_u FROM nm)),
+  ev AS MATERIALIZED (
+    SELECT rb_w, rb_u, rb_v, rb_p, sum(rb_t) AS rb_t, sum(rb_n) AS rb_n, any_value(greatest(rb_p, rb_a)) AS rb_at
+    FROM ({wit_sql}) JOIN un USING (rb_u)
+    WHERE rb_v IS NOT NULL AND rb_p <= rb_b AND rb_p + INTERVAL 1 {period} > rb_a
+    GROUP BY rb_w, rb_u, rb_v, rb_p HAVING sum(rb_t) + sum(rb_n) > 0),
+  es AS MATERIALIZED (
+    SELECT e.*, coalesce(n.rb_d1, s.rb_d1) AS rb_d1, coalesce(n.rb_d2, s.rb_d2) AS rb_d2
+    FROM ev e JOIN st s ON s.rb_u = e.rb_u AND e.rb_at BETWEEN s.rb_d1 AND s.rb_d2
+              LEFT JOIN st n ON n.rb_u = e.rb_u AND n.rb_v = e.rb_v AND n.rb_d1 = s.rb_d2 + 1
+                             AND n.rb_d1 < e.rb_p + INTERVAL 1 {period}),
+  lt AS MATERIALIZED (
+    SELECT rb_u, rb_d1, min(rb_p) AS rb_p1, max(rb_p) AS rb_p2
+    FROM es SEMI JOIN nm USING (rb_u, rb_v) WHERE rb_t > rb_n GROUP BY rb_u, rb_d1),
+  op AS MATERIALIZED (
+    SELECT es.* FROM es LEFT JOIN lt USING (rb_u, rb_d1)
+    WHERE lt.rb_p1 IS NULL OR rb_p < lt.rb_p1 OR rb_p > lt.rb_p2),
+  ow AS MATERIALIZED ({.rb_own_sql('ev')}),
+  oo AS MATERIALIZED ({.rb_own_sql('op')}),
+  cw AS MATERIALIZED (
+    SELECT * FROM oo c
+    WHERE rb_t >= {fewest} AND (rb_u, rb_v) NOT IN (SELECT (rb_u, rb_v) FROM nm)
+      AND NOT EXISTS (
+        SELECT 1 FROM ow o WHERE o.rb_v = c.rb_v AND o.rb_w = c.rb_w AND o.rb_u <> c.rb_u
+          AND o.rb_p1 <= c.rb_p1 AND o.rb_p2 >= c.rb_p2 AND {more('rb_u')})
+      AND NOT EXISTS (
+        SELECT 1 FROM oo o WHERE o.rb_u = c.rb_u AND o.rb_w <= c.rb_w AND o.rb_v <> c.rb_v
+          AND o.rb_p1 <= c.rb_p1 AND o.rb_p2 >= c.rb_p2 AND (o.rb_w < c.rb_w OR {more('rb_v')}))),
+  sn AS MATERIALIZED (
+    SELECT rb_u, rb_v, rb_p, rb_d1, rb_d2
+    FROM (SELECT es.*, true AS rb_l FROM es SEMI JOIN nm USING (rb_u, rb_v)
+          UNION ALL SELECT op.*, false FROM op SEMI JOIN cw USING (rb_u, rb_v, rb_w))
+    WHERE rb_t > rb_n
+    QUALIFY row_number() OVER (PARTITION BY rb_u, rb_p ORDER BY rb_w, rb_t - rb_n DESC, rb_l DESC, rb_v) = 1),
+  pc AS (
+    SELECT rb_u, rb_v, rb_s, CASE WHEN row_number() OVER w = 1 THEN rb_s ELSE rb_from END AS rb_d1,
+           coalesce(lead(rb_from) OVER w - 1, rb_d2) AS rb_d2
+    FROM (SELECT rb_u, rb_v, rb_d1 AS rb_s, rb_d2, greatest(rb_p, rb_d1) AS rb_from
+          FROM sn QUALIFY rb_v IS DISTINCT FROM lag(rb_v) OVER (PARTITION BY rb_u, rb_d1 ORDER BY rb_p))
+    WINDOW w AS (PARTITION BY rb_u, rb_s ORDER BY rb_from)
+    UNION ALL SELECT rb_u, rb_v, rb_d1, rb_d1, rb_d2 FROM st ANTI JOIN sn USING (rb_u, rb_d1)),
+  ky AS MATERIALIZED (
+    SELECT rb_u, rb_v, min(rb_d1) AS rb_d1, max(rb_d2) AS rb_d2, bool_or(rb_said) AS rb_said
+    FROM (SELECT *, sum(rb_new) OVER (PARTITION BY rb_u ORDER BY rb_d1) AS rb_g
+          FROM (SELECT pc.rb_u, pc.rb_v, pc.rb_d1, pc.rb_d2, coalesce(pc.rb_v = st.rb_v, false) AS rb_said,
+                       CASE WHEN lag(pc.rb_d1) OVER w IS NULL OR pc.rb_v IS DISTINCT FROM lag(pc.rb_v) OVER w
+                            THEN 1 ELSE 0 END AS rb_new
+                FROM pc JOIN st ON st.rb_u = pc.rb_u AND st.rb_d1 = pc.rb_s
+                WINDOW w AS (PARTITION BY pc.rb_u ORDER BY pc.rb_d1)))
+    GROUP BY rb_u, rb_v, rb_g),
+  dy AS (
+    SELECT ky.rb_u, ky.rb_d1, ev.rb_w, sum(rb_t) AS rb_t, sum(rb_n) AS rb_n
+    FROM ky JOIN ev ON ev.rb_u = ky.rb_u AND ev.rb_v = ky.rb_v
+                   AND ev.rb_p <= ky.rb_d2 AND ev.rb_p + INTERVAL 1 {period} > ky.rb_d1
+    GROUP BY ky.rb_u, ky.rb_d1, ev.rb_w
+    QUALIFY row_number() OVER (PARTITION BY ky.rb_u, ky.rb_d1 ORDER BY ev.rb_w) = 1)
+  SELECT rb_u AS {u}, rb_v AS {v}, rb_d1 AS d1, rb_d2 AS d2,
+         CASE WHEN rb_v IS NULL THEN 'none'
+              WHEN (rb_u, rb_v) NOT IN (SELECT (rb_u, rb_v) FROM nm) THEN 'witness'
+              WHEN rb_t IS NULL THEN 'unchecked'
+              WHEN rb_t <= rb_n THEN 'doubted'
+              WHEN rb_said THEN 'label' ELSE 'other_label' END AS basis,
+         rb_t AS there, rb_n AS not_there, {witness} AS witness
+  FROM ky LEFT JOIN dy USING (rb_u, rb_d1)"
+  )
+  .rb_out(con, sql, lazy_in, by = c(out_x, "d1"), given = x)
+}
+
+# A pair's own time by a witness, from the first period it is seen there to the last, and in it the days there and the
+# days there less those not there (rb_create_vessel_key())
+.rb_own_sql <- function(ev) {
+  sprintf(
+    "
+    SELECT rb_u, rb_v, rb_w, rb_p1, rb_p2, sum(rb_t) AS rb_t, sum(rb_t) - sum(rb_n) AS rb_net
+    FROM (SELECT rb_u, rb_v, rb_w, min(rb_p) AS rb_p1, max(rb_p) AS rb_p2 FROM %1$s WHERE rb_t > rb_n GROUP BY ALL)
+         JOIN %1$s USING (rb_u, rb_v, rb_w)
+    WHERE rb_p BETWEEN rb_p1 AND rb_p2
+    GROUP BY rb_u, rb_v, rb_w, rb_p1, rb_p2 HAVING sum(rb_t) > sum(rb_n)",
+    ev
+  )
 }
