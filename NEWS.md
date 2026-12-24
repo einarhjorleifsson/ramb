@@ -1,3 +1,11 @@
+# ramb 2026.12.24.3
+
+- Fix: `rb_create_vessel_key()` no longer sets a unit's label aside for a vessel in the time that vessel is seen on another
+  unit, one that a label says is its own. On landings a neighbour could be named so: a foreign vessel's unit went to an
+  Icelandic boat whose own unit had been there on 2,131 of 2,131 landing days, and two units in different places were
+  then one track. On Iceland's units it changes 13 of 31 vessels that the witnesses alone had named; twelve of them get
+  back the vessel that the longer rule gave. With labels hidden or false it does as well as before.
+
 # ramb 2026.12.24.2
 
 - Fix: `rb_create_vessel_key()` could give a unit with a right label to another boat of its home port, on landings alone.

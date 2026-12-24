@@ -562,8 +562,9 @@ rb_link_vessel_landings <- function(
 #'    witnesses may name another vessel: one that was there on more days than not, and on `min_days` or more, from the
 #'    first period it is seen in that time to the last. No other unit may have been that vessel's on more days in all of
 #'    its time, nor another vessel that unit's: a boat that keeps company with a vessel is not taken for it. To set a
-#'    label aside on landings alone takes more: in that time the vessel must also have landed on more of the unit's
-#'    comings in to port than not (`no_landing`).
+#'    label aside takes more. The time in which the vessel is seen on another unit, one that a label says is its own,
+#'    does not count; and by landings, the vessel must also have landed on more of the unit's comings in to port than
+#'    not (`no_landing`).
 #' 4. Where nobody was seen, the label stands, and `basis` says that it was not confirmed. A unit with no label has no
 #'    vessel then.
 #'
@@ -600,8 +601,8 @@ rb_link_vessel_landings <- function(
 #' | hidden on every unit of one source | 2,256 | 98.8 % | 0.4 % | 0.8 % |
 #' | hidden on every unit of both | 4,318 | 82.3 % | 7.5 % | 10.2 % |
 #' | false on a tenth of the units | 423 | 85.0 % | 15.0 % | 0.0 % |
-#' | units with two vessels, only the first one's kept | 118 | 89.7 % | 10.3 % | 0.0 % |
-#' | units with two vessels, only the last one's kept | 118 | 95.0 % | 5.0 % | 0.0 % |
+#' | units with two vessels, only the first one's kept | 117 | 90.0 % | 10.0 % | 0.0 % |
+#' | units with two vessels, only the last one's kept | 117 | 95.0 % | 5.0 % | 0.0 % |
 #'
 #' So labels are needed, but not on every unit, and a false or a missing one is mostly found out.
 #'
@@ -776,7 +777,9 @@ rb_create_vessel_key <- function(
   #    if that begins within the period and says so. It is the large one, so it alone is kept, and in 8-byte numbers
   # lt the time in a stretch when a vessel the labels name is seen; op the evidence outside it, where another may be
   #    named
-  # ow, oo a pair's own time by a witness, of all the evidence and of op; cw the pairs the witnesses may name
+  # ow, oo a pair's own time by a witness, of all the evidence and of op
+  # tk the time a vessel is seen on a unit that a label says is its own; oq the evidence of op outside it, for units with
+  #    a label; oc a pair's own time in oq; cw the pairs of it that the witnesses may name
   # sn the vessel seen in each period
   # pc a stretch's pieces: each vessel from the period it is first seen, the first from the start; or the label
   # ky neighbours that are one vessel, joined
@@ -820,8 +823,13 @@ rb_create_vessel_key <- function(
     WHERE lt.rb_p1 IS NULL OR rb_p < lt.rb_p1 OR rb_p > lt.rb_p2),
   ow AS MATERIALIZED ({.rb_own_sql('es')}),
   oo AS MATERIALIZED ({.rb_own_sql('op')}),
+  tk AS MATERIALIZED (SELECT rb_v, rb_p1, rb_p2 FROM ow SEMI JOIN nm USING (rb_u, rb_v)),
+  oq AS MATERIALIZED (
+    SELECT * FROM op WHERE rb_u NOT IN (SELECT rb_u FROM nm)
+      OR NOT EXISTS (SELECT 1 FROM tk WHERE tk.rb_v = op.rb_v AND op.rb_p BETWEEN tk.rb_p1 AND tk.rb_p2)),
+  oc AS MATERIALIZED ({.rb_own_sql('oq')}),
   cw AS MATERIALIZED (
-    SELECT * FROM oo c
+    SELECT * FROM oc c
     WHERE rb_t >= {fewest} AND (rb_u, rb_v) NOT IN (SELECT (rb_u, rb_v) FROM nm)
       AND NOT EXISTS (
         SELECT 1 FROM ow o WHERE o.rb_v = c.rb_v AND o.rb_w = c.rb_w AND o.rb_u <> c.rb_u
@@ -832,7 +840,7 @@ rb_create_vessel_key <- function(
   sn AS MATERIALIZED (
     SELECT rb_u, rb_v, rb_p, rb_d1, rb_d2
     FROM (SELECT es.*, true AS rb_l FROM es SEMI JOIN nm USING (rb_u, rb_v)
-          UNION ALL SELECT op.*, false FROM op SEMI JOIN cw USING (rb_u, rb_v, rb_w))
+          UNION ALL SELECT oq.*, false FROM oq SEMI JOIN cw USING (rb_u, rb_v, rb_w))
     WHERE rb_t > rb_n
     QUALIFY row_number() OVER (PARTITION BY rb_u, rb_p ORDER BY rb_w, rb_t - rb_n DESC, rb_l DESC, rb_v) = 1),
   pc AS (

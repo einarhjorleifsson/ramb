@@ -66,8 +66,9 @@ seen. The witnesses can so correct a label that came late, or that names a vesse
 witnesses may name another vessel: one that was there on more days than not, and on \code{min_days} or more, from the
 first period it is seen in that time to the last. No other unit may have been that vessel's on more days in all of
 its time, nor another vessel that unit's: a boat that keeps company with a vessel is not taken for it. To set a
-label aside on landings alone takes more: in that time the vessel must also have landed on more of the unit's
-comings in to port than not (\code{no_landing}).
+label aside takes more. The time in which the vessel is seen on another unit, one that a label says is its own,
+does not count; and by landings, the vessel must also have landed on more of the unit's comings in to port than
+not (\code{no_landing}).
 \item Where nobody was seen, the label stands, and \code{basis} says that it was not confirmed. A unit with no label has no
 vessel then.
 }
@@ -103,8 +104,8 @@ pings:\tabular{lrrrr}{
    hidden on every unit of one source \tab 2,256 \tab 98.8 \% \tab 0.4 \% \tab 0.8 \% \cr
    hidden on every unit of both \tab 4,318 \tab 82.3 \% \tab 7.5 \% \tab 10.2 \% \cr
    false on a tenth of the units \tab 423 \tab 85.0 \% \tab 15.0 \% \tab 0.0 \% \cr
-   units with two vessels, only the first one's kept \tab 118 \tab 89.7 \% \tab 10.3 \% \tab 0.0 \% \cr
-   units with two vessels, only the last one's kept \tab 118 \tab 95.0 \% \tab 5.0 \% \tab 0.0 \% \cr
+   units with two vessels, only the first one's kept \tab 117 \tab 90.0 \% \tab 10.0 \% \tab 0.0 \% \cr
+   units with two vessels, only the last one's kept \tab 117 \tab 95.0 \% \tab 5.0 \% \tab 0.0 \% \cr
 }
 
 

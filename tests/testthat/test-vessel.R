@@ -487,6 +487,7 @@ vk_brute <- function(x, labels, witnesses, min_days = 10) {
     own[own$net > 0 & (!labelled | own$there > own$idle), ]
   }
   own <- own_time(ev)
+  mine <- own[paste(own$unit, own$vid) %in% paste(labels$unit, labels$vid), ]
   out <- list()
   for (u in sort(unique(x$unit))) {
     h <- heard(u)
@@ -526,9 +527,14 @@ vk_brute <- function(x, labels, witnesses, min_days = 10) {
       length(seen) == 0 || e$period[i] < min(seen) || e$period[i] > max(seen)
     }, TRUE)
     here <- if (any(e$open)) own_time(e[e$open, ]) else own[0, ]
+    # a unit with labels does not get a vessel for the time in which that is seen on a unit that a label says is its own
+    e$free <- e$open & vapply(seq_len(nrow(e)), function(i) {
+      length(names_) == 0 || !any(mine$vid == e$vid[i] & mine$p1 <= e$period[i] & mine$p2 >= e$period[i])
+    }, TRUE)
+    free <- if (any(e$free)) own_time(e[e$free, ]) else own[0, ]
     e$named <- vapply(seq_len(nrow(e)), function(i) {
-      o <- here[here$vid == e$vid[i] & here$w == e$w[i], ]
-      if (!e$open[i] || e$label[i] || is.null(o) || nrow(o) == 0) {
+      o <- free[free$vid == e$vid[i] & free$w == e$w[i], ]
+      if (!e$free[i] || e$label[i] || is.null(o) || nrow(o) == 0) {
         return(FALSE)
       }
       around <- function(d) d[d$p1 <= o$p1 & d$p2 >= o$p2, ]
@@ -649,6 +655,12 @@ test_that("the key: a label borne out, a late one, a vessel unnamed, a boat in c
   expect_equal(key(said(7, "2024-01-01"), w)$basis, "label")
   expect_equal(key(NULL, w)$vid, 7)
   expect_equal(key(said(1, "2024-01-01"), transform(w, no_landing = 2))[c("vid", "basis")], data.frame(vid = 7, basis = "witness"), ignore_attr = TRUE)
+  # nor is a vessel looked for on it while that is seen on a unit of its own, but it is from then on
+  two <- function(...) rb_create_vessel_key(rbind(heard(1), heard(2)), rbind(said(1, "2024-01-01"), transform(said(7, "2024-01-01"), unit = 2)), ..., id_x = "unit", id_y = "vid")
+  w <- cbind(rbind(wit(1, 7, 1:12, 9), wit(2, 7, 1:11, 5)), no_landing = 2)
+  expect_equal(two(w)$vid, c(1, 7))
+  w <- cbind(rbind(wit(1, 7, 1:12, 9), wit(2, 7, 1:6, 5)), no_landing = 2)
+  expect_equal(two(w)[1:2, c("vid", "d1")], data.frame(vid = c(7, 7), d1 = as.Date("2024-01-05")), ignore_attr = TRUE)
   # the first witness that can say anything decides
   w <- list(beside = wit(1, 1, 1:12, 0, 5), landed = wit(1, 1, 1:12, 8))
   expect_equal(key(said(1, "2024-01-01"), w)$basis, "doubted")
