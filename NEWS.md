@@ -1,3 +1,9 @@
+# ramb 2026.12.24.4
+
+- New: `rb_flag_ping(evidence = TRUE)` keeps with each impossible ping the legs to the nearest pings of the track on
+  either side (their time, distance and source, and which side was impossible), as `rb_flag_ping_impossible()` does, so a
+  flag can be looked at one by one. No flag changes.
+
 # ramb 2026.12.23
 
 - New: `rb_flag_ping()` is step 0 in one call. Put the pings of every source that hears a vessel in one table; it takes

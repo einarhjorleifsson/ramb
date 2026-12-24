@@ -43,6 +43,10 @@
 #'
 #' The speed of the pings of a source that tells none comes after: [rb_add_ping_speed()].
 #'
+#' With `evidence = TRUE` each impossible ping also gets the legs to the nearest pings of the track on either side, their
+#' time, distance and source, and which side was impossible (the columns are those of [rb_flag_ping_impossible()]), so
+#' that a flag can be looked at one by one.
+#'
 #' @param x A data frame or a lazy DuckDB table with `vid`, `time`, `lon` and `lat`, a row for each ping of each source.
 #' @param feed The column naming each ping's source. Default `NULL`: one source.
 #' @param priority The sources, the most trusted first: which ping stays where two are at one time. A source not listed
@@ -52,10 +56,11 @@
 #' @param min_dt_s A time step shorter than this counts as this many seconds.
 #' @param vid,time,lon,lat The columns, if named otherwise.
 #' @param batch_pings For a lazy table: pings per batch of whole vessels.
+#' @param evidence `TRUE` adds the evidence columns, see Details. Default `FALSE`.
 #'
 #' @return `x` with `ping_flag` (`NA` for a ping of the track, else `"invalid"`, `"forward"`, `"anchor"` or
-#'   `"duplicate"`) and `ping_flag_basis` added or updated: the same type, the same rows. A ping flagged before stays
-#'   flagged and is not tested.
+#'   `"duplicate"`) and `ping_flag_basis` added or updated, and with `evidence = TRUE` the evidence columns: the same
+#'   type, the same rows. A ping flagged before stays flagged and is not tested.
 #' @family flag pings
 #' @export
 #'
@@ -80,7 +85,8 @@ rb_flag_ping <- function(
   time = time,
   lon = lon,
   lat = lat,
-  batch_pings = 5e6
+  batch_pings = 5e6,
+  evidence = FALSE
 ) {
   feed_quo <- rlang::enquo(feed)
   has_feed <- !rlang::quo_is_null(feed_quo)
@@ -105,6 +111,9 @@ rb_flag_ping <- function(
     if (!is.numeric(v) || length(v) != 1 || is.na(v) || v <= 0) {
       stop("`", a, "` must be one number above 0.", call. = FALSE)
     }
+  }
+  if (!is.logical(evidence) || length(evidence) != 1 || is.na(evidence)) {
+    stop("`evidence` must be TRUE or FALSE.", call. = FALSE)
   }
   .rb_warn_unharmonised(x, "rb_flag_ping")
   map <- .rb_cols(
@@ -134,21 +143,35 @@ rb_flag_ping <- function(
       )
     }
   }
+  ev_feed <- evidence && has_feed
+  ev_cols <- if (evidence) .rb_evidence_cols(has_feed) else character(0)
   fun <- function(d) {
     d <- rb_flag_ping_invalid(d)
+    # on the columns it reads, the source as `feed`, so a table may hold a column of that name; the source only names
+    # the pings of the evidence (`noise_nm = 0`: it frees no leg)
+    s <- as.data.frame(d)[c("vid", "time", "lon", "lat", "ping_flag", "ping_flag_basis")]
+    if (ev_feed) {
+      s$feed <- d[[src]]
+    }
     # the clocks were warned of once, above
-    d <- suppressWarnings(
-      rb_flag_ping_impossible(
-        d,
+    s <- suppressWarnings(
+      rlang::inject(rb_flag_ping_impossible(
+        s,
         method = "forward",
         anchor = "vote",
         detour_m = 0,
         kn_max = kn_max,
         min_dt_s = min_dt_s,
-        max_gap_s = Inf
-      ),
+        max_gap_s = Inf,
+        feed = !!(if (ev_feed) as.name("feed")),
+        noise_nm = 0,
+        evidence = evidence
+      )),
       classes = "ramb_unharmonised"
     )
+    for (nm in c("ping_flag", "ping_flag_basis", ev_cols)) {
+      d[[nm]] <- s[[nm]]
+    }
     i <- which(is.na(d$ping_flag))
     same <- .rb_same_time(
       d$vid[i],
@@ -171,7 +194,8 @@ rb_flag_ping <- function(
       cols = unique(c("time", "lon", "lat", if (has_feed) src)),
       order_by = unique(c("time", "lon", "lat", if (has_feed) src)),
       batch_pings = batch_pings,
-      what = "rb_flag_ping()"
+      what = "rb_flag_ping()",
+      extra = ev_cols
     )
   } else {
     fun(x)

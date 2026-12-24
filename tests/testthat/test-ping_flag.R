@@ -194,3 +194,32 @@ test_that("a ping flagged before stays as it was and is no part of the track", {
   expect_equal(f$ping_flag[5], "by hand")
   expect_true(all(is.na(f$ping_flag[-5])))
 })
+
+test_that("evidence = TRUE adds the legs of each impossible ping, and changes no flag", {
+  d <- rbind(track(), transform(track(source = "b"), time = time + 20))
+  d$lat[5] <- 65
+  d[8, c("lon", "lat")] <- 0
+  # a table may hold a column `feed` that is not the source
+  d$feed <- "mine"
+  p <- c("a", "b")
+  f <- rb_flag_ping(d, feed = source, priority = p)
+  e <- rb_flag_ping(d, feed = source, priority = p, evidence = TRUE)
+  expect_equal(e[names(f)], f)
+  ev <- setdiff(names(e), names(f))
+  expect_setequal(ev, .rb_evidence_cols(TRUE))
+  # the jump alone has legs, to the two pings either side of it, both the other source's
+  expect_equal(which(!is.na(e$ping_flag_side)), 5)
+  expect_equal(e$ping_flag_side[5], "both")
+  expect_equal(c(e$ping_flag_prev_feed[5], e$ping_flag_next_feed[5]), c("b", "b"))
+  expect_equal(c(e$ping_flag_prev_dt_s[5], e$ping_flag_next_dt_s[5]), c(40, 20))
+  # no source named: the same without the sources' names
+  one <- rb_flag_ping(track(), evidence = TRUE)
+  expect_setequal(setdiff(names(one), names(rb_flag_ping(track()))), .rb_evidence_cols(FALSE))
+  # a lazy table gives the same
+  d$.rid <- seq_len(nrow(d))
+  l <- as.data.frame(dplyr::collect(rb_flag_ping(as_lazy(d), feed = source, priority = p, batch_pings = 15, evidence = TRUE)))
+  l <- l[order(l$.rid), ]
+  expect_equal(l$ping_flag, e$ping_flag)
+  expect_equal(l[ev], e[ev], ignore_attr = TRUE)
+  expect_error(rb_flag_ping(d, feed = source, priority = p, evidence = NA), "`evidence`")
+})

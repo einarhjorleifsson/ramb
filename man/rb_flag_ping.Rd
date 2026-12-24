@@ -14,7 +14,8 @@ rb_flag_ping(
   time = time,
   lon = lon,
   lat = lat,
-  batch_pings = 5e+06
+  batch_pings = 5e+06,
+  evidence = FALSE
 )
 }
 \arguments{
@@ -33,11 +34,13 @@ little: it decides nothing but which of two pings at one time stays.}
 \item{vid, time, lon, lat}{The columns, if named otherwise.}
 
 \item{batch_pings}{For a lazy table: pings per batch of whole vessels.}
+
+\item{evidence}{\code{TRUE} adds the evidence columns, see Details. Default \code{FALSE}.}
 }
 \value{
 \code{x} with \code{ping_flag} (\code{NA} for a ping of the track, else \code{"invalid"}, \code{"forward"}, \code{"anchor"} or
-\code{"duplicate"}) and \code{ping_flag_basis} added or updated: the same type, the same rows. A ping flagged before stays
-flagged and is not tested.
+\code{"duplicate"}) and \code{ping_flag_basis} added or updated, and with \code{evidence = TRUE} the evidence columns: the same
+type, the same rows. A ping flagged before stays flagged and is not tested.
 }
 \description{
 Step 0 of the fishing-activity flow in one call. A vessel is often heard by several sources: a national AIS network,
@@ -78,6 +81,10 @@ the cost of more good pings (278 in 10,000) and with more constants. The clocks 
 \code{\link[=rb_add_ping_time]{rb_add_ping_time()}} puts them on one clock first, where they differ by minutes.
 
 The speed of the pings of a source that tells none comes after: \code{\link[=rb_add_ping_speed]{rb_add_ping_speed()}}.
+
+With \code{evidence = TRUE} each impossible ping also gets the legs to the nearest pings of the track on either side, their
+time, distance and source, and which side was impossible (the columns are those of \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}}), so
+that a flag can be looked at one by one.
 }
 \examples{
 t0 <- as.POSIXct("2024-01-01", tz = "UTC")
