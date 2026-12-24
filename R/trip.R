@@ -217,6 +217,11 @@
 #' rb_create_voyages(pings, dplyr::filter(calls, dur_max_h >= 2), min_pings = 1)
 #' ```
 #'
+#' With `events` that tell of most visits, leave the silences out there: `dplyr::filter(calls, rule == "visit",
+#' dur_max_h >= 2)`. A silence that no port report speaks of is less often a visit. In 2008, 2010, 2014 and 2018 the
+#' Icelandic vessels had landed a catch in 10 to 69 % of those of two hours to three days, by year and length, and in 61
+#' to 85 % of the visits of that length. A voyage cut in two at sea loses the time from its last ping to the next.
+#'
 #' *What the length tells.* On the tracks of the Icelandic fleet in 2014, 2018, 2021 and 2023 the vessel's own system
 #' had reported 6 % of the visits under 5 minutes, 8 % of those of 5 to 15 minutes, 43 % at 15 to 30 minutes, 66 % at
 #' half an hour to an hour, 87 % at one to two hours and 99 % of those over four. So a visit of a few minutes is mostly a

@@ -5,6 +5,7 @@
   Icelandic boat whose own unit had been there on 2,131 of 2,131 landing days, and two units in different places were
   then one track. On Iceland's units it changes 13 of 31 vessels that the witnesses alone had named; twelve of them get
   back the vessel that the longer rule gave. With labels hidden or false it does as well as before.
+- `rb_create_port_calls(method = "visits")`: the help page says when to leave the silences out as you cut the voyages.
 
 # ramb 2026.12.24.2
 
