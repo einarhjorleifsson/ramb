@@ -24,7 +24,7 @@ statement, or \code{NULL} for none. Of two made on one day the later in time hol
 result.}
 
 \item{witnesses}{A named list of tables, the most direct first, each with the unit, the vessel, \code{period}, \code{there} and
-\code{not_there}, as the two functions above return them. One table alone may be given as it is. An empty list leaves
+\code{not_there}, and for landings \code{no_landing}, as the two functions above return them. One table alone may be given as it is. An empty list leaves
 the labels unchecked.}
 
 \item{id_x, id_y}{The id columns of the unit and of the vessel.}
@@ -65,7 +65,9 @@ seen. The witnesses can so correct a label that came late, or that names a vesse
 \item Before the first and after the last period in which one of them was seen, and in all of the time if none was, the
 witnesses may name another vessel: one that was there on more days than not, and on \code{min_days} or more, from the
 first period it is seen in that time to the last. No other unit may have been that vessel's on more days in all of
-its time, nor another vessel that unit's: a boat that keeps company with a vessel is not taken for it.
+its time, nor another vessel that unit's: a boat that keeps company with a vessel is not taken for it. To set a
+label aside on landings alone takes more: in that time the vessel must also have landed on more of the unit's
+comings in to port than not (\code{no_landing}).
 \item Where nobody was seen, the label stands, and \code{basis} says that it was not confirmed. A unit with no label has no
 vessel then.
 }
@@ -80,35 +82,39 @@ from a register); then match the other with both witnesses; then the first again
 round only the landings can speak, and they should name nobody: \code{min_days = Inf} lets them check labels and no more.
 A ferry lands no catch, and a boat that uses its port would be taken for it.
 
+Give the landings witness as it comes, with its column \code{no_landing}: a boat that no longer fishes, and comes in to
+port every day, was there on most days that some other boat landed. With its label right and nothing landed under it,
+only the days it came in and that other boat landed nothing tell the two apart.
+
 Leave out what is not a vessel (a shore station, a net buoy) and labels known to be wrong. Give the labels' pairs as
 \code{pairs} to both witnesses, so that a label that is never borne out is told, and leave pings in port out of the first
 (\code{\link[=rb_flag_ping_port]{rb_flag_ping_port()}}).
 }
 
 \section{How well it does}{
-On Iceland's units of 2007 to 2026, 688 million pings, it gives 99.97 \% of them the vessel that a longer rule gave
-from the same labels, the register's years and a hand-made list. Of 864 vessel-years with a logger on board, which no
-witness used, 855 got the logger's vessel.
+On Iceland's units of 2007 to 2026, 688 million pings, a longer rule had named the vessels from the same labels, the
+register's years and a hand-made list. Of the pings that both name, 99.94 \% get the same vessel. Of 864 vessel-years
+with a logger on board, which no witness used, 855 got the logger's vessel.
 
 For a harder test, labels that the witnesses had borne out were hidden or falsified. The shares are of the units'
 pings:\tabular{lrrrr}{
    labels \tab units \tab their own vessel \tab another \tab nobody \cr
-   hidden on a fifth of the units \tab 869 \tab 95.4 \% \tab 0.9 \% \tab 3.7 \% \cr
-   hidden on every unit of one source \tab 2,256 \tab 99.4 \% \tab 0.1 \% \tab 0.5 \% \cr
-   hidden on every unit of both \tab 4,318 \tab 83.7 \% \tab 2.0 \% \tab 14.3 \% \cr
-   false on a tenth of the units \tab 423 \tab 88.2 \% \tab 11.8 \% \tab 0.0 \% \cr
-   units with two vessels, only the first one's kept \tab 87 \tab 90.9 \% \tab 9.1 \% \tab 0.0 \% \cr
-   units with two vessels, only the last one's kept \tab 87 \tab 98.3 \% \tab 1.7 \% \tab 0.0 \% \cr
+   hidden on a fifth of the units \tab 869 \tab 93.4 \% \tab 2.9 \% \tab 3.7 \% \cr
+   hidden on every unit of one source \tab 2,256 \tab 98.8 \% \tab 0.4 \% \tab 0.8 \% \cr
+   hidden on every unit of both \tab 4,318 \tab 82.3 \% \tab 7.5 \% \tab 10.2 \% \cr
+   false on a tenth of the units \tab 423 \tab 85.0 \% \tab 15.0 \% \tab 0.0 \% \cr
+   units with two vessels, only the first one's kept \tab 118 \tab 89.7 \% \tab 10.3 \% \tab 0.0 \% \cr
+   units with two vessels, only the last one's kept \tab 118 \tab 95.0 \% \tab 5.0 \% \tab 0.0 \% \cr
 }
 
 
 So labels are needed, but not on every unit, and a false or a missing one is mostly found out.
 
 \code{min_days} is the one set value, and it matters only where no label is borne out. With the labels of a fifth of the
-units hidden, 1 day gives another vessel on 7.5 \% of the pings, 5 days on 2.3 \%, 10 days on 0.9 \% and 20 days on
-0.2 \%, while from 5 to 20 days the share that is right stays at 95 \%; at 40 days it begins to fall. A unit heard for
-a shorter time than \code{min_days} needs a label. Raise it where an error is worse than a gap. Counting by quarter or by
-year in place of month agrees as well, to within 0.01 \% of the pings.
+units hidden, 1 day gives another vessel on 6.1 \% of the pings, 5 days on 4.3 \%, 10 days on 2.9 \%, 20 days on 2.2 \%
+and 40 days on 2.1 \%, while the share that is right stays between 92.5 and 93.5 \%. A unit heard for a shorter time
+than \code{min_days} needs a label. Raise it where an error is worse than a gap. Counting by quarter or by year in place
+of month agrees as well, to within 0.02 \% of the pings.
 }
 
 \examples{

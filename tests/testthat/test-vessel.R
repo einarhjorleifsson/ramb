@@ -455,13 +455,17 @@ test_that("landings equal a plain computation, data frame = lazy, and take ids o
 vk_brute <- function(x, labels, witnesses, min_days = 10) {
   day <- function(t) as.Date(t, tz = "UTC")
   next_month <- function(p) seq(p, by = "month", length.out = 2)[2]
-  ev <- do.call(rbind, lapply(seq_along(witnesses), function(i) cbind(w = i, as.data.frame(witnesses[[i]]))))
+  ev <- do.call(rbind, lapply(seq_along(witnesses), function(i) {
+    d <- as.data.frame(witnesses[[i]])
+    d$no_landing <- if (is.null(d$no_landing)) 0 else d$no_landing
+    cbind(w = i, d[c("unit", "vid", "period", "there", "not_there", "no_landing")])
+  }))
   first <- tapply(day(x$time), x$unit, min)
   last <- tapply(day(x$time), x$unit, max)
   heard <- function(u) as.Date(c(first[[as.character(u)]], last[[as.character(u)]]), origin = "1970-01-01")
   ok <- vapply(seq_len(nrow(ev)), function(i) {
     h <- heard(ev$unit[i])
-    ev$period[i] <= h[2] && next_month(ev$period[i]) > h[1] && ev$there[i] + ev$not_there[i] > 0
+    ev$period[i] <= h[2] && next_month(ev$period[i]) > h[1] && ev$there[i] + ev$not_there[i] + ev$no_landing[i] > 0
   }, TRUE)
   ev <- ev[ok, ]
   # a pair's own time by each witness, and its days there less those not there in all of it
@@ -474,11 +478,13 @@ vk_brute <- function(x, labels, witnesses, min_days = 10) {
       h <- g[g$period >= min(seen) & g$period <= max(seen), ]
       data.frame(
         unit = g$unit[1], vid = g$vid[1], w = g$w[1], p1 = min(seen), p2 = max(seen),
-        there = sum(h$there), net = sum(h$there) - sum(h$not_there)
+        there = sum(h$there), net = sum(h$there) - sum(h$not_there), idle = sum(h$no_landing)
       )
     })
     own <- do.call(rbind, own)
-    own[own$net > 0, ]
+    # a vessel that no label of a labelled unit names must also have landed on most of the unit's comings in
+    labelled <- own$unit %in% labels$unit & !paste(own$unit, own$vid) %in% paste(labels$unit, labels$vid)
+    own[own$net > 0 & (!labelled | own$there > own$idle), ]
   }
   own <- own_time(ev)
   out <- list()
@@ -559,6 +565,7 @@ vk_brute <- function(x, labels, witnesses, min_days = 10) {
         identical(e$vid[j], ky$vid[i]) && e$period[j] <= ky$d2[i] && next_month(e$period[j]) > ky$d1[i]
       }, TRUE)
       f <- e[in_it, ]
+      f <- f[f$w %in% names(which(tapply(f$there + f$not_there, f$w, sum) > 0)), ]
       f <- f[f$w == suppressWarnings(min(f$w)), ]
       if (nrow(f) > 0) {
         ky$there[i] <- sum(f$there)
@@ -635,6 +642,13 @@ test_that("the key: a label borne out, a late one, a vessel unnamed, a boat in c
   # a vessel that is another unit's more is not this one's
   r <- rb_create_vessel_key(rbind(heard(1), heard(2)), NULL, rbind(wit(1, 6, 3:6, 5), wit(2, 6, 1:12, 9)), "unit", "vid")
   expect_equal(r$vid, c(NA, 6))
+  # a boat that lands no more comes in to port every day: another's landings there do not take its label from it, but
+  # name it where it has none, or where the other landed most times it came in
+  w <- cbind(wit(1, 7, 1:12, 9), no_landing = 15)
+  expect_equal(key(said(1, "2024-01-01"), w)[c("vid", "basis")], data.frame(vid = 1, basis = "unchecked"), ignore_attr = TRUE)
+  expect_equal(key(said(7, "2024-01-01"), w)$basis, "label")
+  expect_equal(key(NULL, w)$vid, 7)
+  expect_equal(key(said(1, "2024-01-01"), transform(w, no_landing = 2))[c("vid", "basis")], data.frame(vid = 7, basis = "witness"), ignore_attr = TRUE)
   # the first witness that can say anything decides
   w <- list(beside = wit(1, 1, 1:12, 0, 5), landed = wit(1, 1, 1:12, 8))
   expect_equal(key(said(1, "2024-01-01"), w)$basis, "doubted")
@@ -676,12 +690,13 @@ test_that("the key equals a plain computation of its rule, data frame = lazy", {
     is_it <- all$vid == ifelse(match(all$period, months) < change[all$unit], one[all$unit], two[all$unit])
     all$there <- stats::rbinom(nrow(all), ifelse(is_it, 5, 2), ifelse(is_it, p_right, p_other))
     all$not_there <- stats::rbinom(nrow(all), 3, ifelse(is_it, 0.1, 0.6))
-    all[stats::runif(nrow(all)) < ifelse(is_it, 0.7, 0.15), c("unit", "vid", "period", "there", "not_there")]
+    all$no_landing <- stats::rbinom(nrow(all), 4, ifelse(is_it, 0.1, 0.5))
+    all[stats::runif(nrow(all)) < ifelse(is_it, 0.7, 0.15), c("unit", "vid", "period", "there", "not_there", "no_landing")]
   }
   w <- list(beside = witness(0.8, 0.15), landed = witness(0.6, 0.3))
-  w$beside <- w$beside[w$beside$unit %% 2 == 0, ]
-  # and some units that no witness ever saw with anyone, with a label and without
-  w <- lapply(w, function(d) transform(d, there = ifelse(unit > 32, 0, there)))
+  w$beside <- w$beside[w$beside$unit %% 2 == 0, names(w$beside) != "no_landing"]
+  # and some units that no witness ever saw with anyone, or could say nothing of, with a label and without
+  w <- lapply(w, function(d) transform(d[d$unit <= 36, ], there = ifelse(unit > 32, 0, there)))
   f <- function(x, labels, w, ...) {
     r <- dplyr::collect(rb_create_vessel_key(x, labels, w, "unit", "vid", ...))
     as.data.frame(r[order(r$unit, r$d1), ])

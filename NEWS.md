@@ -1,3 +1,15 @@
+# ramb 2026.12.24.2
+
+- Fix: `rb_create_vessel_key()` could give a unit with a right label to another boat of its home port, on landings alone.
+  A boat that no longer fishes comes in to port every day, and so was there on most days that some other boat landed;
+  with nothing landed under its own label, that was the only evidence. To set a label aside on landings, a vessel must now
+  also have landed on more of the unit's comings in than not, by the witness's column `no_landing`. On Iceland's units,
+  2007 to 2026, 2.1 million pings on 66 units had another vessel than the longer rule gave; now it is 0.3 million.
+  It also keeps one copy of the evidence in place of two.
+- The help page's figures on hidden and false labels were too good: the landings had been sifted first, with the hidden
+  labels in view. They are now from `rb_link_vessel_landings()` as it comes (labels hidden on a fifth of the units: 93.4 %
+  of their pings right and 2.9 % wrong, not 95.4 and 0.9 %).
+
 # ramb 2026.12.24.1
 
 - New: `rb_create_port_calls(method = "visits")` keeps every visit to a port, however short, with its length, and drops
