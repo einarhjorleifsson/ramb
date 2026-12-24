@@ -3,13 +3,16 @@
 - New: `rb_create_vessel_key()` says which vessel each tracking unit is, and when, from what is said of it (labels: a
   number written on the unit, the holder of its MMSI in a register) and from the two witnesses of 2026.12.23.1. A label
   holds until the next one. The witnesses check it, move a change of vessel to where it happened, and name a vessel
-  for the time in which no label is borne out, so a change that no label tells is found too. Every unit gets a row for all of the time it was heard, with its `basis` and the days
-  there and not there; where nobody can be named the vessel is `NA`. It has one set value, the fewest days for the
-  witnesses to name a vessel alone (`min_days = 10`); the help page says what moving it does, with labels hidden and
-  falsified.
+  for the time in which no label is borne out, so a change that no label tells is found too. Every unit gets a row for
+  all of the time it was heard, with its `basis` and the days there and not there; where nobody can be named the vessel
+  is `NA`. It has one set value, the fewest days for the witnesses to name a vessel alone (`min_days = 10`); the help
+  page says what moving it does, with labels hidden and falsified.
 - `rb_link_vessel_landings()`: the help page no longer advises choosing between vessels by the largest share of days
   there. That is right for one year; over many a boat met on 3 of 3 days beats the unit's own vessel at 1,500 of 1,505.
   `rb_create_vessel_key()` makes the choice.
+- Fix: `rb_link_vessel_tracks(method = "days")` ran out of disk where a lazy `y` was itself a join, such as pings given
+  their vessel by a key: DuckDB misjudged its size and met the pings on time alone. The order of the joins is now set
+  in the query. A year of 7 and 22 million pings takes about 5 seconds, from a table or a join, with the same result.
 
 # ramb 2026.12.23.1
 

@@ -273,6 +273,9 @@ rb_link_vessel_tracks <- function(
 
 # Days there and days not there, for every pair of ids. In steps, so that only what is needed is joined:
 #   hd   the pairs and days with a ping of each within reach of the other (the proximity engine)
+#   hx   the x pings of those pairs and days, made first, so that a y ping is met on its id and the clock together. As
+#        one join DuckDB may meet x and y on the clock alone, where `y` is a join whose size it misjudges: 51 GB spilt
+#        on a year of Iceland's pings (2026-12-24)
 #   v    on those days, every moment the two share: the y ping nearest in time decides it; there if most moments say so
 #   kp   the pairs worth counting: there on some day, or asked for
 #   sh   the days on which those pairs share a moment. One with no ping within reach is a day not there
@@ -327,14 +330,15 @@ rb_link_vessel_tracks <- function(
     WHERE pr.d_m <= {reach('abs(pr.dt_s)')}),
   xb AS MATERIALIZED (
     SELECT rb_i, rb_idx, rb_day, time, lon, lat, rb_s + rb_n.n AS rb_s FROM xs, (VALUES (-1), (0), (1)) AS rb_n(n)),
+  hx AS MATERIALIZED (
+    SELECT hd.rb_idy, xb.* FROM hd JOIN xb ON xb.rb_idx = hd.rb_idx AND xb.rb_day = hd.rb_day),
   mo AS (
-    SELECT hd.rb_idx, hd.rb_idy, hd.rb_day, xb.rb_i,
+    SELECT hx.rb_idx, hx.rb_idy, hx.rb_day, hx.rb_i,
            arg_min(
-             {.rb_haversine_sql('xb.lon', 'xb.lat', 'ys.lon', 'ys.lat')}
-               <= {reach('abs(epoch(ys.time) - epoch(xb.time))')},
-             (abs(epoch(ys.time) - epoch(xb.time)), ys.time, ys.lon, ys.lat)) AS rb_in
-    FROM hd JOIN xb ON xb.rb_idx = hd.rb_idx AND xb.rb_day = hd.rb_day
-            JOIN ys ON ys.rb_idy = hd.rb_idy AND ys.rb_s = xb.rb_s AND abs(epoch(ys.time) - epoch(xb.time)) <= {dt_s}
+             {.rb_haversine_sql('hx.lon', 'hx.lat', 'ys.lon', 'ys.lat')}
+               <= {reach('abs(epoch(ys.time) - epoch(hx.time))')},
+             (abs(epoch(ys.time) - epoch(hx.time)), ys.time, ys.lon, ys.lat)) AS rb_in
+    FROM hx JOIN ys ON ys.rb_idy = hx.rb_idy AND ys.rb_s = hx.rb_s AND abs(epoch(ys.time) - epoch(hx.time)) <= {dt_s}
     GROUP BY ALL),
   v AS MATERIALIZED (
     SELECT rb_idx, rb_idy, rb_day, 2 * count(*) FILTER (WHERE rb_in) > count(*) AS rb_there FROM mo GROUP BY ALL),
@@ -541,8 +545,8 @@ rb_link_vessel_landings <- function(
 
 #' Create the key of which vessel each tracking unit is, and when
 #'
-#' A source knows a vessel by a number of its own: a transponder's, an MMSI, a logger's. This says which vessel each such
-#' unit is, from two kinds of evidence. **Labels** say it: a vessel number written on the unit, the holder of its call
+#' A source knows a vessel by a number of its own: a transponder's, an MMSI, a logger's. This says which vessel each
+#' such unit is, from two kinds of evidence. **Labels** say it: a vessel number written on the unit, the holder of its call
 #' sign or MMSI in a register, each with the day it was stated. **Witnesses** check it, in days there against days not
 #' there: was the unit beside the vessel ([rb_link_vessel_tracks()] with `method = "days"`), and in port where the
 #' vessel landed ([rb_link_vessel_landings()])? Every unit of `x` gets an answer for all of the time it was heard, with
@@ -597,8 +601,8 @@ rb_link_vessel_landings <- function(
 #'
 #' `min_days` is the one set value, and it matters only where no label is borne out. With the labels of a fifth of the
 #' units hidden, 1 day gives another vessel on 7.5 % of the pings, 5 days on 2.3 %, 10 days on 0.9 % and 20 days on
-#' 0.2 %, while from 5 to 20 days the share that is right stays at 95 %; at 40 days it begins to fall. A unit heard for a
-#' shorter time than `min_days` needs a label. Raise it where an error is worse than a gap. Counting by quarter or by
+#' 0.2 %, while from 5 to 20 days the share that is right stays at 95 %; at 40 days it begins to fall. A unit heard for
+#' a shorter time than `min_days` needs a label. Raise it where an error is worse than a gap. Counting by quarter or by
 #' year in place of month agrees as well, to within 0.01 % of the pings.
 #'
 #' @param x A data frame or lazy DuckDB table with the unit's id and `time`: its pings, or a row for each day it was
@@ -607,15 +611,15 @@ rb_link_vessel_landings <- function(
 #'   statement, or `NULL` for none. Of two made on one day the later in time holds. The id columns are named as in the
 #'   result.
 #' @param witnesses A named list of tables, the most direct first, each with the unit, the vessel, `period`, `there` and
-#'   `not_there`, as the two functions above return them. One table alone may be given as it is. An empty list leaves the
-#'   labels unchecked.
+#'   `not_there`, as the two functions above return them. One table alone may be given as it is. An empty list leaves
+#'   the labels unchecked.
 #' @param id_x,id_y The id columns of the unit and of the vessel.
 #' @param date The column of the statement's date (or time) in `labels`.
 #' @param period The period the witnesses were counted by: `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`. A
 #'   change that no label dates is placed at the start of one.
 #' @param min_days The fewest days there for the witnesses to name a vessel that no label names. `Inf`: they name none.
-#' @return One row for each unit and time with one vessel: the two ids (named as given, with `_x` and `_y` added when the
-#'   names are the same; the vessel is `NA` where nobody is named), `d1` and `d2`, its first and last day, and
+#' @return One row for each unit and time with one vessel: the two ids (named as given, with `_x` and `_y` added when
+#'   the names are the same; the vessel is `NA` where nobody is named), `d1` and `d2`, its first and last day, and
 #'
 #' * `basis`: `"label"`, the label holds and was borne out; `"other_label"`, another vessel that a label of the unit
 #'   names was; `"witness"`, named by the witnesses alone; `"unchecked"`, the label stands and no witness could say;
@@ -763,7 +767,8 @@ rb_create_vessel_key <- function(
   # un the units, their first and last day; lb the labels, nm the pairs they name; st the stretches, a label each
   # ev the evidence by period, one row a witness; es the same, in its stretch: the one the period begins in, or the next
   #    if that begins within the period and says so
-  # lt the time in a stretch when a vessel the labels name is seen; op the evidence outside it, where another may be named
+  # lt the time in a stretch when a vessel the labels name is seen; op the evidence outside it, where another may be
+  #    named
   # ow, oo a pair's own time by a witness, of all the evidence and of op; cw the pairs the witnesses may name
   # sn the vessel seen in each period
   # pc a stretch's pieces: each vessel from the period it is first seen, the first from the start; or the label

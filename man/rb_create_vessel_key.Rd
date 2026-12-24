@@ -24,8 +24,8 @@ statement, or \code{NULL} for none. Of two made on one day the later in time hol
 result.}
 
 \item{witnesses}{A named list of tables, the most direct first, each with the unit, the vessel, \code{period}, \code{there} and
-\code{not_there}, as the two functions above return them. One table alone may be given as it is. An empty list leaves the
-labels unchecked.}
+\code{not_there}, as the two functions above return them. One table alone may be given as it is. An empty list leaves
+the labels unchecked.}
 
 \item{id_x, id_y}{The id columns of the unit and of the vessel.}
 
@@ -37,8 +37,8 @@ change that no label dates is placed at the start of one.}
 \item{min_days}{The fewest days there for the witnesses to name a vessel that no label names. \code{Inf}: they name none.}
 }
 \value{
-One row for each unit and time with one vessel: the two ids (named as given, with \verb{_x} and \verb{_y} added when the
-names are the same; the vessel is \code{NA} where nobody is named), \code{d1} and \code{d2}, its first and last day, and
+One row for each unit and time with one vessel: the two ids (named as given, with \verb{_x} and \verb{_y} added when
+the names are the same; the vessel is \code{NA} where nobody is named), \code{d1} and \code{d2}, its first and last day, and
 \itemize{
 \item \code{basis}: \code{"label"}, the label holds and was borne out; \code{"other_label"}, another vessel that a label of the unit
 names was; \code{"witness"}, named by the witnesses alone; \code{"unchecked"}, the label stands and no witness could say;
@@ -49,8 +49,8 @@ A unit's rows follow each other without a gap. A data frame for data frame \code
 }
 }
 \description{
-A source knows a vessel by a number of its own: a transponder's, an MMSI, a logger's. This says which vessel each such
-unit is, from two kinds of evidence. \strong{Labels} say it: a vessel number written on the unit, the holder of its call
+A source knows a vessel by a number of its own: a transponder's, an MMSI, a logger's. This says which vessel each
+such unit is, from two kinds of evidence. \strong{Labels} say it: a vessel number written on the unit, the holder of its call
 sign or MMSI in a register, each with the day it was stated. \strong{Witnesses} check it, in days there against days not
 there: was the unit beside the vessel (\code{\link[=rb_link_vessel_tracks]{rb_link_vessel_tracks()}} with \code{method = "days"}), and in port where the
 vessel landed (\code{\link[=rb_link_vessel_landings]{rb_link_vessel_landings()}})? Every unit of \code{x} gets an answer for all of the time it was heard, with
@@ -106,8 +106,8 @@ So labels are needed, but not on every unit, and a false or a missing one is mos
 
 \code{min_days} is the one set value, and it matters only where no label is borne out. With the labels of a fifth of the
 units hidden, 1 day gives another vessel on 7.5 \% of the pings, 5 days on 2.3 \%, 10 days on 0.9 \% and 20 days on
-0.2 \%, while from 5 to 20 days the share that is right stays at 95 \%; at 40 days it begins to fall. A unit heard for a
-shorter time than \code{min_days} needs a label. Raise it where an error is worse than a gap. Counting by quarter or by
+0.2 \%, while from 5 to 20 days the share that is right stays at 95 \%; at 40 days it begins to fall. A unit heard for
+a shorter time than \code{min_days} needs a label. Raise it where an error is worse than a gap. Counting by quarter or by
 year in place of month agrees as well, to within 0.01 \% of the pings.
 }
 
