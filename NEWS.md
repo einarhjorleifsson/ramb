@@ -493,7 +493,8 @@ be what we already settled on", "only allow for ~6 defaults".
   `$FISHYDATA/archive/2026-11-05-local-allowance/` (with the vote, each vessel's own limits and the recorded speed):
   on `dansk_truth` the wrong positions caught within a point (65.5 against 65.9 % at 1 min, 66.7 against 67.7 % at
   6 min), the good pings flagged on their own fewer (9.8 against 12.2 in 10,000 at 1 min, 50 against 104 at 6 min);
-  on EM4SSF's case study 75 left of the 411 good pings the old way flagged beyond a fixed 26 kn (judged by hand);
+  on a small-boat fleet with a ping a minute it flags far fewer of the good pings than the old way did beyond a
+  fixed limit (judged by hand);
   on Iceland's 40 hand-judged cases 33 right of 36 against 30; on five more datasets, of the 26 judged episodes where
   the two part, the new way borne out in 20, the old in 1. Of two variants tried, 3 pings a side lost catch; the margin
   (5 kn) and factor (1.5) were measured not to be the lever. `whack_local_v_cpp(sided = )` new.

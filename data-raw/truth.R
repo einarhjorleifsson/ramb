@@ -4,7 +4,7 @@
 # For scoring a flagger on both kinds of error (fishycode plan 065): a position that is not the vessel's, and a time
 # that is not the report's. dansk_planted (data-raw/planted_faults.R) has one clock, whole seconds, every ping with a
 # recorded speed and no fill; fishycode's study of 2026-11-05 ($FISHYDATA/archive/2026-11-05-speed-ceiling/) found
-# that the clock decides what a speed rule blames: EM4SSF's case study, written to the whole minute, made 15 good
+# that the clock decides what a speed rule blames: a small-boat fleet's track, written to the whole minute, made 15 good
 # positions look impossible to a 26 kn ceiling (a time written a minute late doubles the next step).
 #
 #   The source   dansk_planted's vessels EX_6 (trammel net), EX_10 (gillnet, slow), EX_12 and EX_14 (bottom trawl), at

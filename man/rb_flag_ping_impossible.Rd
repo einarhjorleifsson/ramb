@@ -112,7 +112,8 @@ move, not outvoted by those at rest, and a single glitch is still one value of \
 fishycode's study \verb{$FISHYDATA/archive/2026-11-05-local-allowance/} (with the vote, the own limits and the recorded
 speed): on \code{dansk_truth} the wrong positions caught within a point (65.5 against 65.9 \% at 1 min, 66.7 against
 67.7 \% at 6 min) and fewer good pings flagged on their own (9.8 against 12.2 in 10,000 at 1 min, 50 against 104 at
-6 min); on EM4SSF's case study 75 of the 411 good pings \code{"both_sides"} flags beyond a fixed 26 kn, by hand; on
+6 min); on a small-boat fleet with a ping a minute it flags far fewer good pings than \code{"both_sides"} beyond a
+fixed limit, judged by hand; on
 Iceland's 40 hand-judged cases 33 right of 36 against 30; on five more datasets, of 26 judged episodes where the
 two part, \code{"larger_side"} borne out in 20 and \code{"both_sides"} in 1.}
 
