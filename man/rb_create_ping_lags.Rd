@@ -94,6 +94,7 @@ the lags are relative to it, not to true UTC. Where a stream holds two pings of 
 }
 \seealso{
 Other ping clocks:
+\code{\link[=rb_add_ping_clock]{rb_add_ping_clock()}},
 \code{\link[=rb_add_ping_own_lag]{rb_add_ping_own_lag()}},
 \code{\link[=rb_add_ping_stream]{rb_add_ping_stream()}},
 \code{\link[=rb_add_ping_time]{rb_add_ping_time()}}

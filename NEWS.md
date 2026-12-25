@@ -1,3 +1,13 @@
+# ramb 2026.12.25
+
+- New: `rb_add_ping_clock()`, the clocks of step 0 in one call, before `rb_flag_ping()`. It puts every stream of a
+  track on the reference stream's clock: each ping moved by its own lag where it has one (a copy of a reference report,
+  the time it was received), else by its stream's lag for that vessel and month, with the delivered time kept beside
+  it. It runs `rb_create_ping_lags()`, `rb_add_ping_own_lag()` and `rb_add_ping_time()` in the order fishycode's flow
+  ran them, takes the reference, the stream column and, where there is one, the receipt, and has no set value of its
+  own: each step runs with its defaults. How a lag is measured follows from the data: against the reference's pings
+  where a speed is recorded, on its track where none is. The four steps are unchanged.
+
 # ramb 2026.12.24.5
 
 - New: `rb_flag_ping_impossible(method = "longest")`, the longest track: of a vessel's pings, the most that one vessel

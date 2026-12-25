@@ -126,6 +126,7 @@ on its original's harmonized time and stays a duplicate of it. A copy of a ping 
 }
 \seealso{
 Other ping clocks:
+\code{\link[=rb_add_ping_clock]{rb_add_ping_clock()}},
 \code{\link[=rb_add_ping_stream]{rb_add_ping_stream()}},
 \code{\link[=rb_add_ping_time]{rb_add_ping_time()}},
 \code{\link[=rb_create_ping_lags]{rb_create_ping_lags()}}

@@ -66,6 +66,7 @@ rb_add_ping_stream(d)
 }
 \seealso{
 Other ping clocks:
+\code{\link[=rb_add_ping_clock]{rb_add_ping_clock()}},
 \code{\link[=rb_add_ping_own_lag]{rb_add_ping_own_lag()}},
 \code{\link[=rb_add_ping_time]{rb_add_ping_time()}},
 \code{\link[=rb_create_ping_lags]{rb_create_ping_lags()}}

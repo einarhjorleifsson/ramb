@@ -21,6 +21,7 @@ reference:
   - rb_link_vessel_tracks
 - title: "Ping (step 0): the streams' clocks"
   contents:
+  - rb_add_ping_clock
   - rb_add_ping_stream
   - rb_create_ping_lags
   - rb_add_ping_own_lag
