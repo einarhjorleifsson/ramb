@@ -132,6 +132,15 @@
     c("time_delivered", "lag_s", "lag_basis"),
     after = "rb_create_ping_lags"
   ),
+  # step 0: the clocks in one call (the maintainer, 2026-12-25), the four steps above in fishycode's order
+  .rb_step(
+    "rb_add_ping_clock",
+    "ping",
+    "step",
+    "x",
+    c("vid", "time", "lon", "lat", "stream"),
+    c("time_delivered", "lag_s", "lag_basis")
+  ),
   # step 0: each vessel's own limits (fishycode plan 065), measured on its pings before they are flagged
   .rb_step(
     "rb_create_ping_limits",

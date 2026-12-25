@@ -636,6 +636,15 @@ etiquette_cases <- local({
       note = ""
     ),
     list(
+      fn = "rb_add_ping_clock",
+      main = "x",
+      args = function() list(x = fresh(clocks), reference = "a"),
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = ""
+    ),
+    list(
       fn = "rb_add_ping_time",
       main = "x",
       args = function() list(x = fresh(clocks), lags = fresh(clock_lags)),

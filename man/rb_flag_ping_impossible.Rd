@@ -6,7 +6,7 @@
 \usage{
 rb_flag_ping_impossible(
   x,
-  method = c("clean", "forward", "local", "sda", "fwdbwd", "sequential"),
+  method = c("clean", "forward", "local", "longest", "sda", "fwdbwd", "sequential"),
   ...,
   kn_max = 25,
   min_dt_s = 10,
@@ -46,6 +46,12 @@ plus \code{kn_max} times the time step (basis \code{"track"}). Two stages: a pin
 while the leg that skips it is not ("local_spike"; the first and last ping of a track or of a stretch after a
 gap: their one leg), repeated on the pings left; then a forward scan with the same limit ("local_forward").
 The constants are set by hand, passed in \code{...} (\code{k}, \code{factor}, \code{margin_kn}, \code{margin_m}).
+\item \code{"longest"}: the longest track. Of a vessel's pings, the most that one vessel could have sailed stay, every step
+from one to the next at \code{kn_max} or less; of two tracks as long, the one that sails the shorter way. The others
+are flagged \code{"impossible"}. It has no anchor, so no wrong ping costs the good ones after it, however long it lasts
+and however far off it is, and a silence of any length is judged. It takes only \code{kn_max} and \code{min_dt_s}
+(\code{max_gap_s}, \code{anchor} and \code{noise_nm} are not for it; \code{feed} names the pings of the evidence).
+\code{\link[=rb_flag_ping]{rb_flag_ping()}} uses it.
 \item \code{"sda"}, \code{"fwdbwd"} and \code{"sequential"}: withdrawn; they warn, and go in the next release. \code{"sda"} is
 \code{"clean"}'s first stage alone; \code{"fwdbwd"} a ping too fast both from the previous and to the next; \code{"sequential"}
 equals \code{"forward"} at 30 times its time.
@@ -121,8 +127,8 @@ release.}
 }
 \value{
 \code{x} with \code{ping_flag} and \code{ping_flag_basis} added or updated: the same type, the same rows; with \code{evidence = TRUE}, the evidence columns too. The stage in \code{ping_flag}: \code{"vmask"}, \code{"spike"} and \code{"forward"} (\code{"clean"}),
-\code{"forward"}, or \code{"local_spike"} and \code{"local_forward"}; with \code{anchor = "vote"}, also \code{"anchor"} or
-\code{"local_anchor"}, an anchor the pings after a jump found wrong. The basis of a flag this call makes is
+\code{"forward"}, \code{"impossible"} (\code{"longest"}), or \code{"local_spike"} and \code{"local_forward"}; with \code{anchor = "vote"}, also
+\code{"anchor"} or \code{"local_anchor"}, an anchor the pings after a jump found wrong. The basis of a flag this call makes is
 \code{"recorded"} where the vessel's recorded
 speed set the limit (\code{"local"}), \code{"ceiling"} where the vessel's own ceiling did (\code{limits}), and \code{"track"} where the
 fixed limit did.
@@ -142,7 +148,7 @@ caught more than \code{"clean"} and \code{"forward"} at every rate; of those two
 erodes good pings beside a fault it cannot resolve, \code{"forward"} loses a stretch when the first ping after a gap is
 wrong (fishycode plan 062 step 3, decision 276).
 
-Every method but \code{"sda"} ends in a forward scan, which keeps the last ping it kept as its anchor and blames the
+Every method but \code{"longest"} and \code{"sda"} ends in a forward scan, which keeps the last ping it kept as its anchor and blames the
 next ping it cannot reach, and every ping after until the vessel could have covered the jump. When the anchor is
 the wrong one (a port event placed off the berth, a copy of a report written at another time), the good pings after
 it are flagged for it. With \code{anchor = "vote"} the pings after the jump decide which end is wrong: of the \code{vote_n}

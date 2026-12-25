@@ -15,33 +15,38 @@
 #' Three tests, each on the pings the ones before left:
 #'
 #' 1. **invalid**: the position is a placeholder ([rb_flag_ping_invalid()]).
-#' 2. **impossible**: the vessel could not have come here from the last ping that was kept, in the time between. The
-#'    pings after a jump decide which end of it is wrong ([rb_flag_ping_impossible()], method `"forward"`, anchor
-#'    `"vote"`).
+#' 2. **impossible**: the ping is not on the vessel's track. The track is the most pings that one vessel could have
+#'    sailed, every step from one to the next at `kn_max` or less ([rb_flag_ping_impossible()], method `"longest"`).
 #' 3. **duplicate**: the vessel is heard twice at one time. One ping stays, of the feed first in `priority`
 #'    ([rb_flag_ping_duplicate()], method `"same_time"`).
 #'
-#' After the second test no leg of the track is faster than `kn_max`: whatever is left, a vessel could have done. The
-#' sources are tested together, not each by itself, because each fills the other's silences: a unit that reports once an
-#' hour can be 40 miles off and still be possible, until a second source says where the vessel was in between.
+#' After the second test no leg of the track is faster than `kn_max`: whatever is left, a vessel could have done. A wrong
+#' position costs no good ping after it, however far off it is and however long it lasts, as long as the true pings are
+#' the more. Where two vessels are heard under one `vid`, the one with the more pings stays. The sources are tested
+#' together, not each by itself, because each fills the other's silences: a unit that reports once an hour can be 40
+#' miles off and still be possible, until a second source says where the vessel was in between.
 #'
 #' There are two set values, and both are generous on purpose: they are to catch the impossible, not the unlikely.
 #'
 #' * `kn_max`, the fastest any vessel in the data goes. On tracks with planted faults (`rb_read_example("dansk_truth")`,
-#'   a ping a minute), 40, 50 and 60 knots catch 45, 41 and 36 % of the wrong positions, and each flags 12 good pings in
-#'   10,000. At 25 knots it is 51 % and 48 good pings: vessels that truly sail faster are lost.
+#'   a ping a minute), 40, 50 and 60 knots catch 47, 44 and 39 % of the wrong positions, and flag 8, 6 and 6 good pings
+#'   in 10,000. At 25 knots it is 52 % and 42 good pings: vessels that truly sail faster are lost.
 #' * `min_dt_s`, the shortest time a leg is taken to last: how far apart the sources' clocks and places may be. Two
 #'   sources that stamp one report some seconds apart would otherwise read as a jump. On the same tracks, 10, 60 and 120
-#'   seconds catch 50, 45 and 36 %, and flag 46, 12 and 10 good pings in 10,000.
+#'   seconds catch 52, 47 and 38 %, and flag 37, 8 and 5 good pings in 10,000.
 #'
-#' With fewer pings there is less to go by: at a ping every 6 minutes the defaults catch 34 % of the wrong positions,
-#' and flag 165 good pings in 10,000 (these tracks also hold pings stamped up to an hour late). A fault smaller than
+#' With fewer pings there is less to go by: at a ping every 6 minutes the defaults catch 35 % of the wrong positions,
+#' and flag 24 good pings in 10,000 (these tracks also hold pings stamped up to an hour late). A fault smaller than
 #' what the two values allow is not found either: a ping a kilometre off the track is possible. Where the vessels' own
 #' speed over ground is recorded, [rb_flag_ping_impossible()] with the method `"local"` finds more of those (69 %), at
 #' the cost of more good pings (278 in 10,000) and with more constants. The clocks of the sources are taken as they are;
 #' [rb_add_ping_time()] puts them on one clock first, where they differ by minutes.
 #'
 #' The speed of the pings of a source that tells none comes after: [rb_add_ping_speed()].
+#'
+#' With `evidence = TRUE` each impossible ping also gets the legs to the nearest pings of the track on either side, their
+#' time, distance and source, and which side was impossible (the columns are those of [rb_flag_ping_impossible()]), so
+#' that a flag can be looked at one by one.
 #'
 #' @param x A data frame or a lazy DuckDB table with `vid`, `time`, `lon` and `lat`, a row for each ping of each source.
 #' @param feed The column naming each ping's source. Default `NULL`: one source.
@@ -52,10 +57,11 @@
 #' @param min_dt_s A time step shorter than this counts as this many seconds.
 #' @param vid,time,lon,lat The columns, if named otherwise.
 #' @param batch_pings For a lazy table: pings per batch of whole vessels.
+#' @param evidence `TRUE` adds the evidence columns, see Details. Default `FALSE`.
 #'
-#' @return `x` with `ping_flag` (`NA` for a ping of the track, else `"invalid"`, `"forward"`, `"anchor"` or
-#'   `"duplicate"`) and `ping_flag_basis` added or updated: the same type, the same rows. A ping flagged before stays
-#'   flagged and is not tested.
+#' @return `x` with `ping_flag` (`NA` for a ping of the track, else `"invalid"`, `"impossible"` or
+#'   `"duplicate"`) and `ping_flag_basis` added or updated, and with `evidence = TRUE` the evidence columns: the same
+#'   type, the same rows. A ping flagged before stays flagged and is not tested.
 #' @family flag pings
 #' @export
 #'
@@ -80,7 +86,8 @@ rb_flag_ping <- function(
   time = time,
   lon = lon,
   lat = lat,
-  batch_pings = 5e6
+  batch_pings = 5e6,
+  evidence = FALSE
 ) {
   feed_quo <- rlang::enquo(feed)
   has_feed <- !rlang::quo_is_null(feed_quo)
@@ -105,6 +112,9 @@ rb_flag_ping <- function(
     if (!is.numeric(v) || length(v) != 1 || is.na(v) || v <= 0) {
       stop("`", a, "` must be one number above 0.", call. = FALSE)
     }
+  }
+  if (!is.logical(evidence) || length(evidence) != 1 || is.na(evidence)) {
+    stop("`evidence` must be TRUE or FALSE.", call. = FALSE)
   }
   .rb_warn_unharmonised(x, "rb_flag_ping")
   map <- .rb_cols(
@@ -134,21 +144,31 @@ rb_flag_ping <- function(
       )
     }
   }
+  ev_feed <- evidence && has_feed
+  ev_cols <- if (evidence) .rb_evidence_cols(has_feed) else character(0)
   fun <- function(d) {
     d <- rb_flag_ping_invalid(d)
+    # on the columns it reads, the source as `feed`, so a table may hold a column of that name; the source only names
+    # the pings of the evidence (`noise_nm = 0`: it frees no leg)
+    s <- as.data.frame(d)[c("vid", "time", "lon", "lat", "ping_flag", "ping_flag_basis")]
+    if (ev_feed) {
+      s$feed <- d[[src]]
+    }
     # the clocks were warned of once, above
-    d <- suppressWarnings(
-      rb_flag_ping_impossible(
-        d,
-        method = "forward",
-        anchor = "vote",
-        detour_m = 0,
+    s <- suppressWarnings(
+      rlang::inject(rb_flag_ping_impossible(
+        s,
+        method = "longest",
         kn_max = kn_max,
         min_dt_s = min_dt_s,
-        max_gap_s = Inf
-      ),
+        feed = !!(if (ev_feed) as.name("feed")),
+        evidence = evidence
+      )),
       classes = "ramb_unharmonised"
     )
+    for (nm in c("ping_flag", "ping_flag_basis", ev_cols)) {
+      d[[nm]] <- s[[nm]]
+    }
     i <- which(is.na(d$ping_flag))
     same <- .rb_same_time(
       d$vid[i],
@@ -171,7 +191,8 @@ rb_flag_ping <- function(
       cols = unique(c("time", "lon", "lat", if (has_feed) src)),
       order_by = unique(c("time", "lon", "lat", if (has_feed) src)),
       batch_pings = batch_pings,
-      what = "rb_flag_ping()"
+      what = "rb_flag_ping()",
+      extra = ev_cols
     )
   } else {
     fun(x)

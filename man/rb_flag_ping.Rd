@@ -14,7 +14,8 @@ rb_flag_ping(
   time = time,
   lon = lon,
   lat = lat,
-  batch_pings = 5e+06
+  batch_pings = 5e+06,
+  evidence = FALSE
 )
 }
 \arguments{
@@ -33,11 +34,13 @@ little: it decides nothing but which of two pings at one time stays.}
 \item{vid, time, lon, lat}{The columns, if named otherwise.}
 
 \item{batch_pings}{For a lazy table: pings per batch of whole vessels.}
+
+\item{evidence}{\code{TRUE} adds the evidence columns, see Details. Default \code{FALSE}.}
 }
 \value{
-\code{x} with \code{ping_flag} (\code{NA} for a ping of the track, else \code{"invalid"}, \code{"forward"}, \code{"anchor"} or
-\code{"duplicate"}) and \code{ping_flag_basis} added or updated: the same type, the same rows. A ping flagged before stays
-flagged and is not tested.
+\code{x} with \code{ping_flag} (\code{NA} for a ping of the track, else \code{"invalid"}, \code{"impossible"} or
+\code{"duplicate"}) and \code{ping_flag_basis} added or updated, and with \code{evidence = TRUE} the evidence columns: the same
+type, the same rows. A ping flagged before stays flagged and is not tested.
 }
 \description{
 Step 0 of the fishing-activity flow in one call. A vessel is often heard by several sources: a national AIS network,
@@ -49,35 +52,40 @@ dropped: the track is the pings whose \code{ping_flag} is \code{NA}.
 Three tests, each on the pings the ones before left:
 \enumerate{
 \item \strong{invalid}: the position is a placeholder (\code{\link[=rb_flag_ping_invalid]{rb_flag_ping_invalid()}}).
-\item \strong{impossible}: the vessel could not have come here from the last ping that was kept, in the time between. The
-pings after a jump decide which end of it is wrong (\code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}}, method \code{"forward"}, anchor
-\code{"vote"}).
+\item \strong{impossible}: the ping is not on the vessel's track. The track is the most pings that one vessel could have
+sailed, every step from one to the next at \code{kn_max} or less (\code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}}, method \code{"longest"}).
 \item \strong{duplicate}: the vessel is heard twice at one time. One ping stays, of the feed first in \code{priority}
 (\code{\link[=rb_flag_ping_duplicate]{rb_flag_ping_duplicate()}}, method \code{"same_time"}).
 }
 
-After the second test no leg of the track is faster than \code{kn_max}: whatever is left, a vessel could have done. The
-sources are tested together, not each by itself, because each fills the other's silences: a unit that reports once an
-hour can be 40 miles off and still be possible, until a second source says where the vessel was in between.
+After the second test no leg of the track is faster than \code{kn_max}: whatever is left, a vessel could have done. A wrong
+position costs no good ping after it, however far off it is and however long it lasts, as long as the true pings are
+the more. Where two vessels are heard under one \code{vid}, the one with the more pings stays. The sources are tested
+together, not each by itself, because each fills the other's silences: a unit that reports once an hour can be 40
+miles off and still be possible, until a second source says where the vessel was in between.
 
 There are two set values, and both are generous on purpose: they are to catch the impossible, not the unlikely.
 \itemize{
 \item \code{kn_max}, the fastest any vessel in the data goes. On tracks with planted faults (\code{rb_read_example("dansk_truth")},
-a ping a minute), 40, 50 and 60 knots catch 45, 41 and 36 \% of the wrong positions, and each flags 12 good pings in
-10,000. At 25 knots it is 51 \% and 48 good pings: vessels that truly sail faster are lost.
+a ping a minute), 40, 50 and 60 knots catch 47, 44 and 39 \% of the wrong positions, and flag 8, 6 and 6 good pings
+in 10,000. At 25 knots it is 52 \% and 42 good pings: vessels that truly sail faster are lost.
 \item \code{min_dt_s}, the shortest time a leg is taken to last: how far apart the sources' clocks and places may be. Two
 sources that stamp one report some seconds apart would otherwise read as a jump. On the same tracks, 10, 60 and 120
-seconds catch 50, 45 and 36 \%, and flag 46, 12 and 10 good pings in 10,000.
+seconds catch 52, 47 and 38 \%, and flag 37, 8 and 5 good pings in 10,000.
 }
 
-With fewer pings there is less to go by: at a ping every 6 minutes the defaults catch 34 \% of the wrong positions,
-and flag 165 good pings in 10,000 (these tracks also hold pings stamped up to an hour late). A fault smaller than
+With fewer pings there is less to go by: at a ping every 6 minutes the defaults catch 35 \% of the wrong positions,
+and flag 24 good pings in 10,000 (these tracks also hold pings stamped up to an hour late). A fault smaller than
 what the two values allow is not found either: a ping a kilometre off the track is possible. Where the vessels' own
 speed over ground is recorded, \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}} with the method \code{"local"} finds more of those (69 \%), at
 the cost of more good pings (278 in 10,000) and with more constants. The clocks of the sources are taken as they are;
 \code{\link[=rb_add_ping_time]{rb_add_ping_time()}} puts them on one clock first, where they differ by minutes.
 
 The speed of the pings of a source that tells none comes after: \code{\link[=rb_add_ping_speed]{rb_add_ping_speed()}}.
+
+With \code{evidence = TRUE} each impossible ping also gets the legs to the nearest pings of the track on either side, their
+time, distance and source, and which side was impossible (the columns are those of \code{\link[=rb_flag_ping_impossible]{rb_flag_ping_impossible()}}), so
+that a flag can be looked at one by one.
 }
 \examples{
 t0 <- as.POSIXct("2024-01-01", tz = "UTC")

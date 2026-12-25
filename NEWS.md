@@ -1,3 +1,34 @@
+# ramb 2026.12.25.1
+
+- The vessel match and the port visits of 2026.12.23.1 to 2026.12.24.3, below, are in this version with the track's
+  cleaning and the clocks of 2026.12.24.4 to 2026.12.25. They were built side by side; no function of either changed in
+  the joining.
+
+# ramb 2026.12.25
+
+- New: `rb_add_ping_clock()`, the clocks of step 0 in one call, before `rb_flag_ping()`. It puts every stream of a
+  track on the reference stream's clock: each ping moved by its own lag where it has one (a copy of a reference report,
+  the time it was received), else by its stream's lag for that vessel and month, with the delivered time kept beside
+  it. It runs `rb_create_ping_lags()`, `rb_add_ping_own_lag()` and `rb_add_ping_time()` in the order fishycode's flow
+  ran them, takes the reference, the stream column and, where there is one, the receipt, and has no set value of its
+  own: each step runs with its defaults. How a lag is measured follows from the data: against the reference's pings
+  where a speed is recorded, on its track where none is. The four steps are unchanged.
+
+# ramb 2026.12.24.5
+
+- New: `rb_flag_ping_impossible(method = "longest")`, the longest track: of a vessel's pings, the most that one vessel
+  could have sailed stay, every step at `kn_max` or less, and the others are flagged `"impossible"`. It has no anchor and
+  no gap. A forward scan that has taken a wrong place for the vessel's flags the good pings after it until the vessel
+  could have sailed back, which is days where the wrong place is far off; this one does not.
+- `rb_flag_ping()` uses it, and its flags are now `"invalid"`, `"impossible"` and `"duplicate"`. On tracks with planted
+  faults (`dansk_truth`) it finds 47 % of the wrong positions at a ping a minute and flags 8 good pings in 10,000, where
+  the scan it replaces found 45 % and flagged 12; at a ping every 6 minutes 35 % and 24, where it was 34 % and 165.
+
+# ramb 2026.12.24.4
+
+- New: `rb_flag_ping(evidence = TRUE)` keeps with each impossible ping the legs to the nearest pings of the track on
+  either side (their time, distance and source, and which side was impossible), as `rb_flag_ping_impossible()` does, so a
+  flag can be looked at one by one. No flag changes.
 # ramb 2026.12.24.3
 
 - Fix: `rb_create_vessel_key()` no longer sets a unit's label aside for a vessel in the time that vessel is seen on another
@@ -64,7 +95,7 @@
 
 - New: `rb_flag_ping()` is step 0 in one call. Put the pings of every source that hears a vessel in one table; it takes
   each vessel's pings as one track and labels each ping usable or not: a placeholder position (`"invalid"`), a position
-  the vessel could not have reached (`"forward"`, `"anchor"`), one of two pings at the same time (`"duplicate"`). The
+  the vessel could not have reached (`"impossible"`), one of two pings at the same time (`"duplicate"`). The
   track is the pings whose `ping_flag` is `NA`; no row is dropped. It holds two set values, the fastest a vessel can go
   (`kn_max = 40`) and the shortest time a leg is taken to last (`min_dt_s = 60`), and its help page says what moving
   each does on tracks with planted faults. No leg of the track it leaves is faster than `kn_max`. It is
