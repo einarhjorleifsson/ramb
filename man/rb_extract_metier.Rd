@@ -13,11 +13,13 @@ rb_extract_metier(x, part = c("gear", "target", "metier5"))
 \item{part}{\code{"gear"} (first field), \code{"target"} (second field) or \code{"metier5"} (gear and target).}
 }
 \value{
-A character vector.
+A character vector as long as \code{x}: \code{NA} where \code{x} is \code{NA}, or the code lacks the part (the target or the
+metier 5 of \code{"OTB"}).
 }
 \description{
 Extract a part of an ICES metier code
 }
 \examples{
 rb_extract_metier("OTB_DEF_>=120_0_0", part = "metier5")
+rb_extract_metier(c("OTB_DEF_>=120_0_0", "OTB", NA), part = "target")
 }

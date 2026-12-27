@@ -44,17 +44,19 @@ rb_predict_gear_width <- function(metier, length_m, kw, method = "benthis") {
     ) |>
     dplyr::pull(width)
 }
-# The gear field of a metier 5 or 6 code
-.rb_gear_from_metier <- function(x) {
-  x |> stringr::str_split("_") |> purrr::map_chr(1)
+# A field of a metier 5 or 6 code: 1 the gear, 2 the target assemblage; NA where the code has none
+.rb_metier_field <- function(x, i) {
+  v <- vapply(strsplit(as.character(x), "_", fixed = TRUE), function(f) f[i], "")
+  v[!is.na(v) & v == ""] <- NA_character_
+  v
 }
-# The target-assemblage field of a metier 5 or 6 code
-.rb_target_from_metier <- function(x) {
-  x |> stringr::str_split("_") |> purrr::map_chr(2)
-}
-# The metier 5 (gear_target) of a metier 6 code
+# The metier 5 (gear_target) of a metier 6 code; NA where the code lacks either
 .rb_met5_from6 <- function(x) {
-  sapply(strsplit(x, "_"), function(x) paste(x[1:2], collapse = "_"))
+  gear <- .rb_metier_field(x, 1)
+  target <- .rb_metier_field(x, 2)
+  met5 <- paste(gear, target, sep = "_", recycle0 = TRUE)
+  met5[is.na(gear) | is.na(target)] <- NA_character_
+  met5
 }
 
 
@@ -180,17 +182,19 @@ rb_predict_gear_width <- function(metier, length_m, kw, method = "benthis") {
 #'   `"OTB_DEF_>=120_0_0"`; see [rb_get_gear_vocabulary()] for the code lists).
 #' @param part `"gear"` (first field), `"target"` (second field) or `"metier5"` (gear and target).
 #'
-#' @return A character vector.
+#' @return A character vector as long as `x`: `NA` where `x` is `NA`, or the code lacks the part (the target or the
+#'   metier 5 of `"OTB"`).
 #' @export
 #'
 #' @examples
 #' rb_extract_metier("OTB_DEF_>=120_0_0", part = "metier5")
+#' rb_extract_metier(c("OTB_DEF_>=120_0_0", "OTB", NA), part = "target")
 rb_extract_metier <- function(x, part = c("gear", "target", "metier5")) {
   part <- match.arg(part)
   switch(
     part,
-    gear = .rb_gear_from_metier(x),
-    target = .rb_target_from_metier(x),
+    gear = .rb_metier_field(x, 1),
+    target = .rb_metier_field(x, 2),
     metier5 = .rb_met5_from6(x)
   )
 }
