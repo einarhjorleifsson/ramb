@@ -438,10 +438,12 @@ rb_flag_ping_invalid <- function(
 #' as wrong as a copy, and on ramb's planted faults the copies were most of the good fishing pings its `"local"` method
 #' took.
 #'
-#' @param x A data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat` and the feed column.
+#' @param x A data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat` and, where there is more than one feed,
+#'   the feed column.
 #' @param priority The feeds, highest priority first. A feed not listed ranks last. No default: the
 #'   order is a judgement about the feeds. It may be left out where the data hold one feed.
-#' @param feed The column naming the feed.
+#' @param feed The column naming the feed. `NULL`, or no column `provider` where neither `feed` nor `priority` is
+#'   given: one feed (a message says so, unless it is `NULL`).
 #' @param method `"near"` (default): the two rules above. `"same_time"`: of a vessel's pings at one time, one stays
 #'   (see Details); `max_dt_s`, `kn_max`, `n_neighbours`, `speed`, `course`, `copy_m` and `near_s` are not read.
 #' @param max_dt_s,kn_max,n_neighbours Seconds apart, speed in knots that sets the distance, neighbours compared.
@@ -493,6 +495,14 @@ rb_flag_ping_duplicate <- function(
   course_quo <- rlang::enquo(course)
   has_speed <- !rlang::quo_is_null(speed_quo)
   has_course <- !rlang::quo_is_null(course_quo)
+  has_feed <- !rlang::quo_is_null(rlang::enquo(feed))
+  if (missing(feed) && missing(priority) && !"provider" %in% colnames(x)) {
+    has_feed <- FALSE
+    message(
+      "rb_flag_ping_duplicate(): no column `provider`, so the pings are taken as one feed. Name the feeds' column in ",
+      "`feed`, if there is one."
+    )
+  }
   if (method == "same_time" && (has_speed || has_course)) {
     stop(
       "`speed` and `course` are read by the method \"near\", not \"same_time\".",
@@ -515,7 +525,7 @@ rb_flag_ping_duplicate <- function(
       lat = rlang::as_name(rlang::enquo(lat))
     ),
     also = c(
-      feed = rlang::as_name(rlang::enquo(feed)),
+      if (has_feed) c(feed = rlang::as_name(rlang::enquo(feed))),
       if (has_speed) c(speed = rlang::as_name(speed_quo)),
       if (has_course) c(course = rlang::as_name(course_quo))
     ),
@@ -532,16 +542,20 @@ rb_flag_ping_duplicate <- function(
     vid = {{ vid }},
     time = {{ time }},
     lon = {{ lon }},
-    lat = {{ lat }},
-    feed = {{ feed }}
+    lat = {{ lat }}
   )
+  if (has_feed) {
+    map <- c(map, feed = rlang::as_name(rlang::enquo(feed)))
+  }
   if (has_speed) {
     map <- c(map, speed = rlang::as_name(speed_quo))
   }
   if (has_course) {
     map <- c(map, course = rlang::as_name(course_quo))
   }
-  if (missing(priority)) {
+  if (!has_feed) {
+    priority <- "one"
+  } else if (missing(priority)) {
     fc <- map[["feed"]]
     feeds <- if (inherits(x, "tbl_lazy")) {
       dplyr::pull(dplyr::distinct(dplyr::select(x, dplyr::all_of(fc))), 1)
@@ -566,8 +580,9 @@ rb_flag_ping_duplicate <- function(
     if (!length(i)) {
       return(d)
     }
+    fd <- if (has_feed) d$feed[i] else rep("one", length(i))
     if (method == "same_time") {
-      same <- .rb_same_time(d$vid[i], d$time[i], d$lon[i], d$lat[i], d$feed[i], priority)
+      same <- .rb_same_time(d$vid[i], d$time[i], d$lon[i], d$lat[i], fd, priority)
       new <- !is.na(same)
       d$ping_flag[i[new]] <- "duplicate"
       d$ping_flag_basis[i[new]] <- same[new]
@@ -578,7 +593,7 @@ rb_flag_ping_duplicate <- function(
       d$time[i],
       d$lon[i],
       d$lat[i],
-      d$feed[i],
+      fd,
       priority = priority,
       max_dt_s = max_dt_s,
       kn_max = kn_max,
@@ -594,7 +609,7 @@ rb_flag_ping_duplicate <- function(
         d$time[i],
         d$lon[i],
         d$lat[i],
-        d$feed[i],
+        fd,
         priority = priority,
         speed = d$speed[i],
         course = if (has_course) d$course[i],
@@ -618,11 +633,11 @@ rb_flag_ping_duplicate <- function(
         "time",
         "lon",
         "lat",
-        "feed",
+        if (has_feed) "feed",
         if (has_speed) "speed",
         if (has_course) "course"
       ),
-      order_by = c("time", "lon", "lat", "feed"),
+      order_by = c("time", "lon", "lat", if (has_feed) "feed"),
       batch_pings = batch_pings,
       what = "rb_flag_ping_duplicate()",
       extra = if (has_speed) "ping_repeat_dt_s" else character(0)

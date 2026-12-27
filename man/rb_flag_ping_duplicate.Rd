@@ -24,12 +24,14 @@ rb_flag_ping_duplicate(
 )
 }
 \arguments{
-\item{x}{A data frame or a lazy DuckDB table with \code{vid}, \code{time}, \code{lon}, \code{lat} and the feed column.}
+\item{x}{A data frame or a lazy DuckDB table with \code{vid}, \code{time}, \code{lon}, \code{lat} and, where there is more than one feed,
+the feed column.}
 
 \item{priority}{The feeds, highest priority first. A feed not listed ranks last. No default: the
 order is a judgement about the feeds. It may be left out where the data hold one feed.}
 
-\item{feed}{The column naming the feed.}
+\item{feed}{The column naming the feed. \code{NULL}, or no column \code{provider} where neither \code{feed} nor \code{priority} is
+given: one feed (a message says so, unless it is \code{NULL}).}
 
 \item{max_dt_s, kn_max, n_neighbours}{Seconds apart, speed in knots that sets the distance, neighbours compared.}
 

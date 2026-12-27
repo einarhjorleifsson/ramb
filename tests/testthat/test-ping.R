@@ -658,6 +658,22 @@ test_that("a stretch sent again a day later: a repeat in one feed, decided by a 
   expect_error(rb_flag_ping_duplicate(two, speed = speed), "priority")
 })
 
+test_that("one feed needs no column that names it, data frame = lazy", {
+  t0 <- as.POSIXct("2024-01-01", tz = "UTC")
+  d <- data.frame(vid = 1, time = t0 + c(0, 60, 62, 120, 120), lon = -20 + 0.001 * c(0, 5, 5, 10, 11), lat = 64)
+  named <- rb_flag_ping_duplicate(cbind(d, provider = "a"))
+  expect_message(r <- rb_flag_ping_duplicate(d), "one feed")
+  expect_equal(r, named[names(r)])
+  expect_no_message(r <- rb_flag_ping_duplicate(d, feed = NULL))
+  expect_equal(r, named[names(r)])
+  same <- rb_flag_ping_duplicate(d, feed = NULL, method = "same_time")
+  expect_equal(which(!is.na(same$ping_flag)), 5)
+  lz <- dplyr::collect(rb_flag_ping_duplicate(as_lazy(d), feed = NULL, method = "same_time"))
+  expect_equal(as.data.frame(dplyr::arrange(lz, time, lon))[names(same)], same, ignore_attr = TRUE)
+  # feeds ranked with no column that names them: a slip, not one feed
+  expect_error(rb_flag_ping_duplicate(d, priority = c("a", "b")), "provider")
+})
+
 test_that("a vessel passing the same place again is no copy: its speed and course differ", {
   d <- steaming()
   back <- transform(d[11:15, ], time = time + 86400, speed = speed + 0.3)
