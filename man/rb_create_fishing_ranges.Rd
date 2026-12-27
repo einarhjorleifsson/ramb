@@ -72,8 +72,8 @@ the range, the source it came from and the evidence it rests on. Each group take
 hauler sensor running, a recorded haul or tow) or not (\code{FALSE}; \code{NA} is no word). The range is the stretch of
 speeds, around the speed the marked pings are most often at, at which a ping is more often marked than not; its
 lower bound is 0 where the marked pings are the more common all the way down. It needs \code{min_n} speeds each way.
-\item \strong{estimated}: from the group's own speeds, on the density of their log (a Gaussian kernel, R's \code{nrd0}
-bandwidth), by \code{method}:
+\item \strong{estimated}: from the group's own speeds, on the density of their log (a Gaussian kernel with bandwidth
+\code{0.9 * sd * n^-0.2}), by \code{method}:
 \itemize{
 \item \code{"valley"}: the upper bound is the low point of the density that best parts the slower speeds from the
 faster. Each low between two modes is scored by Otsu's measure, the share of speeds either side times the
@@ -90,6 +90,11 @@ drifting), since a towed gear cannot be towed at drifting speed. Under \code{"va
 densest mode below the valley.
 \item \strong{none}: no source gives a range, and \code{range_note} says why.
 }
+
+The bandwidth takes the standard deviation alone, not the quartiles that R's \code{\link[stats:bw.nrd0]{stats::bw.nrd0()}} also weighs. A vessel
+that tows most of the time has both quartiles inside its towing speeds, the bandwidth then resolves single tenths of a
+knot, and the range ends a tenth or two from the mode. On the Icelandic tows and hauls of 2018 the quartiles left out
+666,941 of the pings in them, the standard deviation 271,321, and no gear did worse by more than 0.6 \%.
 
 \code{method} is \code{"mode"} by default: tested against recorded fishing times on the Icelandic track of 2018 and on a
 second dataset of static gear, it put fewer pings in the wrong outcome, all gears together (fishycode plan 089,

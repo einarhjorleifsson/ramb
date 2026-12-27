@@ -9,8 +9,8 @@
 #'   hauler sensor running, a recorded haul or tow) or not (`FALSE`; `NA` is no word). The range is the stretch of
 #'   speeds, around the speed the marked pings are most often at, at which a ping is more often marked than not; its
 #'   lower bound is 0 where the marked pings are the more common all the way down. It needs `min_n` speeds each way.
-#' * **estimated**: from the group's own speeds, on the density of their log (a Gaussian kernel, R's `nrd0`
-#'   bandwidth), by `method`:
+#' * **estimated**: from the group's own speeds, on the density of their log (a Gaussian kernel with bandwidth
+#'   `0.9 * sd * n^-0.2`), by `method`:
 #'   * `"valley"`: the upper bound is the low point of the density that best parts the slower speeds from the
 #'     faster. Each low between two modes is scored by Otsu's measure, the share of speeds either side times the
 #'     squared distance between the two sides' mean log speeds (the valley-emphasis method, Ng 2006).
@@ -24,6 +24,11 @@
 #'   drifting), since a towed gear cannot be towed at drifting speed. Under `"valley"` the working mode is the
 #'   densest mode below the valley.
 #' * **none**: no source gives a range, and `range_note` says why.
+#'
+#' The bandwidth takes the standard deviation alone, not the quartiles that R's [stats::bw.nrd0()] also weighs. A vessel
+#' that tows most of the time has both quartiles inside its towing speeds, the bandwidth then resolves single tenths of a
+#' knot, and the range ends a tenth or two from the mode. On the Icelandic tows and hauls of 2018 the quartiles left out
+#' 666,941 of the pings in them, the standard deviation 271,321, and no gear did worse by more than 0.6 %.
 #'
 #' `method` is `"mode"` by default: tested against recorded fishing times on the Icelandic track of 2018 and on a
 #' second dataset of static gear, it put fewer pings in the wrong outcome, all gears together (fishycode plan 089,
@@ -416,33 +421,14 @@ FROM k GROUP BY ALL"
   range
 }
 
-# R's nrd0 bandwidth (bw.nrd0()) of binned values: z the bins' centres, n their counts
+# The bandwidth of binned values, 0.9 sd n^-0.2: z the bins' centres, n their counts. It is R's nrd0 without its
+# quartiles. nrd0 takes the smaller of the sd and the quartiles' spread, and where a vessel tows most of the time both
+# quartiles lie inside the towing speeds: the bandwidth then resolves single tenths of a knot, and the range ends at the
+# dip next to one (issue 2). On Iceland's 2018 the quartiles left out 395,000 more of the 3.9 million pings in otter
+# trawl tows.
 .rb_fr_bw <- function(z, n) {
-  o <- order(z)
-  z <- z[o]
-  n <- n[o]
   N <- sum(n)
-  mu <- sum(z * n) / N
-  hi <- sqrt(sum(n * (z - mu)^2) / (N - 1))
-  cum <- cumsum(n)
-  # the k-th smallest value, and quantiles as quantile(type = 7) takes them
-  kth <- function(k) z[findInterval(k - 1, cum) + 1]
-  qu <- function(p) {
-    h <- (N - 1) * p + 1
-    l <- floor(h)
-    kth(l) + (h - l) * (kth(min(l + 1, N)) - kth(l))
-  }
-  lo <- min(hi, (qu(0.75) - qu(0.25)) / 1.34)
-  if (!(lo > 0)) {
-    lo <- if (hi > 0) {
-      hi
-    } else if (abs(z[1]) > 0) {
-      abs(z[1])
-    } else {
-      1
-    }
-  }
-  0.9 * lo * N^(-0.2)
+  0.9 * sqrt(sum(n * (z - sum(z * n) / N)^2) / (N - 1)) * N^(-0.2)
 }
 
 # The density of binned log speeds, with its highs and lows. A density under its maximum times sqrt(eps) counts as 0

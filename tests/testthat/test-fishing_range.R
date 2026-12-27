@@ -302,3 +302,18 @@ test_that("misuse is refused with a reason", {
     "must have a column `speed`"
   )
 })
+
+test_that("a vessel that tows most of the time gets its whole towing speed, told in tenths of a knot or not (issue 2)", {
+  for (tow in c(0.55, 0.7, 0.8, 0.9)) {
+    n <- 40000 * c((1 - tow) / 3, tow, (1 - tow) * 2 / 3)
+    q <- function(k) stats::ppoints(round(n[k]))
+    towing <- stats::qnorm(q(2), 2.7, 0.12)
+    d <- data.frame(vid = 1L, speed = c(stats::qlnorm(q(1), log(0.3), 0.6), towing, stats::qnorm(q(3), 9.5, 0.8)), towed = TRUE)
+    d$time <- as.POSIXct("2018-01-01", tz = "UTC") + 120 * seq_len(nrow(d))
+    for (step in c(0.1, 1e-6)) {
+      r <- rb_create_fishing_ranges(transform(d, speed = round(speed / step) * step), towed = towed)
+      expect_gt(mean(towing >= r$speed_min_kn & towing <= r$speed_max_kn), 0.99)
+      expect_lt(r$speed_max_kn, 8)
+    }
+  }
+})
