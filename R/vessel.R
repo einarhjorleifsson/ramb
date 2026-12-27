@@ -47,6 +47,11 @@
 #' `not_there`. Days on which they were never heard within `dt_s` of each other say nothing. A source whose clock is
 #' minutes off reads as not there: put the clocks right first ([rb_create_ping_lags()] measures them).
 #'
+#' A day on which the unit of `x` stayed in one place says nothing either, since every vessel at the same quay is
+#' beside it then. It moved on a day if some ping lies further from the day's first than two pings of one moment may lie
+#' apart (`kn_max` knots for `min_dt_s` seconds, 1.2 km with the defaults). This is read from the positions, so no speed
+#' is needed. `moving = FALSE` counts those days too.
+#'
 #' What the days add up to is left to the reader: *there* on more days than not is the plain rule. On eight weeks of
 #' Iceland's fleet (2014-2023), judged by the vessel number written on each tracking unit, it links 3,543 of 3,559 units
 #' with their own MMSI, and 639 with another vessel's, 122 of them on two days or more: boats that keep company. The
@@ -55,25 +60,34 @@
 #' * A moment (`dt_s`) of 30 seconds finds 8 % fewer pairs, one of five minutes 18 % more and three times as many wrong
 #'   ones. Raise it for a source that reports seldom.
 #' * `kn_max` of 25 knots loses 4 more of the 3,559 and has 40 % fewer wrong ones; 60 knots wins none and has 60 % more.
-#' * Asking the pings of `x` to move at a knot or more (`min_speed = 1`) loses 6 % of the pairs and a fifth of the wrong
-#'   ones. It is asked of `x` alone: what lies beside a moving vessel moves.
 #'
-#' In port every boat lies beside others: leave the pings in port out of both tables ([rb_flag_ping_port()]). With them
-#' in there are nearly six times as many wrong pairs. Where the ports are not known, `min_speed = 1` takes out four in
-#' ten.
+#' In port every boat lies beside others: leave the pings in port out of both tables ([rb_flag_ping_port()]). `moving`
+#' is the guard for the quay that is on no list of ports. On the same weeks (the pairs counted anew on 2026-12-27; wrong
+#' ones are those met on two days or more):
+#'
+#' | days that count | pings in port | right pairs | wrong pairs |
+#' |:--|:--|--:|--:|
+#' | every day | left out | 3,543 | 122 |
+#' | the unit moved | left out | 3,487 | 112 |
+#' | every day | in | 3,719 | 1,370 |
+#' | the unit moved | in | 3,597 | 320 |
+#'
+#' Asking each ping for a recorded speed of a knot or more, as `min_speed` did here until 2026.12.27, did worse with the
+#' ports in: 3,432 right pairs and 502 wrong ones. A source that reports once a day or less never shows a unit moving
+#' within a day: give `moving = FALSE` for it.
 #'
 #' A pair is returned if on some period's days it was there more often than not, or if it is in `pairs`: give the pairs
 #' an existing key or label names there, so that one that never meets is told.
 #'
 #' Distances are on [rb_calc_distance()]'s sphere (haversine), and the bounds are inclusive.
 #'
-#' @param x,y Data frames or lazy DuckDB tables with an id, `time`, `lon`, `lat` and, unless `min_speed` is `NULL`,
-#'   `speed` (knots). Lazy tables must share a connection.
+#' @param x,y Data frames or lazy DuckDB tables with an id, `time`, `lon`, `lat` and, by `"score"` unless `min_speed` is
+#'   `NULL`, `speed` (knots). Lazy tables must share a connection.
 #' @param id_x,id_y The id columns.
 #' @param dt_s How close in time, seconds, a y ping must be: 300 by the method `"score"`, 60 by `"days"`.
 #' @param dist_m How close in space, metres, it must be for a hit (`"score"`).
-#' @param min_speed The speed, knots, from which a ping counts as moving; `NULL` counts every ping. By `"score"` 1,
-#'   asked of both feeds; by `"days"` `NULL`, asked of `x` alone where given.
+#' @param min_speed The speed, knots, from which a ping counts as moving, asked of both feeds; `NULL` counts every ping
+#'   (`"score"`; by `"days"` see `moving`).
 #' @param period `"day"`, `"week"`, `"month"`, `"quarter"` or `"year"`, or `NULL` for the whole span.
 #' @param min_hits The hits a pair needs to be scored (`"score"`).
 #' @param pairs Optional pairs to score whatever their hits, e.g. an existing key to be checked: a data frame
@@ -83,6 +97,7 @@
 #' @param method `"score"` (default) or `"days"`, see below.
 #' @param kn_max,min_dt_s How far apart two pings of one moment may lie (`"days"`): as far as a vessel goes at `kn_max`
 #'   knots in the time between them, or in `min_dt_s` seconds where that is longer.
+#' @param moving `TRUE` (the default) counts only the days on which the unit of `x` moved, `FALSE` every day (`"days"`).
 #' @return By `"days"`, one row per (id_x, id_y, period): the two ids, `period`, and the number of days `there` and
 #'   `not_there`. By `"score"`, one row per (id_x, id_y, period) scored: the two ids (named as in `x` and `y`, with `_x`
 #'   and `_y` added when the names are the same), `period` (the period's first day; `NA` for `period = NULL`), `n_x`,
@@ -115,9 +130,20 @@ rb_link_vessel_tracks <- function(
   min_score = 0.8,
   method = c("score", "days"),
   kn_max = 40,
-  min_dt_s = 60
+  min_dt_s = 60,
+  moving = TRUE
 ) {
   method <- match.arg(method)
+  if (method == "days" && !is.null(min_speed)) {
+    stop(
+      "`min_speed` is read by the method \"score\". By \"days\", `moving = TRUE` (the default) counts only the days on ",
+      "which the unit of `x` moved, by its own positions.",
+      call. = FALSE
+    )
+  }
+  if (!is.logical(moving) || length(moving) != 1 || is.na(moving)) {
+    stop("`moving` must be TRUE or FALSE.", call. = FALSE)
+  }
   stopifnot(
     is.character(id_x),
     length(id_x) == 1,
@@ -153,7 +179,7 @@ rb_link_vessel_tracks <- function(
   q <- function(v) .rb_q(con, v)
   x_sql <- .rb_in_sql(x, con)
   y_sql <- .rb_in_sql(y, con)
-  moving <- if (is.null(min_speed)) {
+  fast <- if (is.null(min_speed)) {
     ""
   } else {
     sprintf(" AND speed >= %s", min_speed)
@@ -210,10 +236,10 @@ rb_link_vessel_tracks <- function(
     "
   WITH xs AS MATERIALIZED (
     SELECT row_number() OVER () AS rb_i, {q(id_x)} AS rb_idx, time, lon, lat, {per} AS rb_per
-    FROM ({x_sql}) WHERE {q(id_x)} IS NOT NULL AND time IS NOT NULL{moving}),
+    FROM ({x_sql}) WHERE {q(id_x)} IS NOT NULL AND time IS NOT NULL{fast}),
   ys AS MATERIALIZED (
     SELECT row_number() OVER () AS rb_i, {q(id_y)} AS rb_idy, time, lon, lat
-    FROM ({y_sql}) WHERE {q(id_y)} IS NOT NULL AND time IS NOT NULL{moving}),
+    FROM ({y_sql}) WHERE {q(id_y)} IS NOT NULL AND time IS NOT NULL{fast}),
   pr AS ({near}),
   hit AS (SELECT xs.rb_idx, ys.rb_idy, xs.rb_per, xs.rb_i, min(pr.d_m) AS d
           FROM pr JOIN xs ON xs.rb_i = pr.rb_ia JOIN ys ON ys.rb_i = pr.rb_ib GROUP BY ALL),
@@ -272,6 +298,8 @@ rb_link_vessel_tracks <- function(
 }
 
 # Days there and days not there, for every pair of ids. In steps, so that only what is needed is joined:
+#   xp   the pings of x; xm the days on which the unit moved: a ping further from the day's first than two pings of one
+#        moment may lie apart
 #   hd   the pairs and days with a ping of each within reach of the other (the proximity engine)
 #   hx   the x pings of those pairs and days, made first, so that a y ping is met on its id and the clock together. As
 #        one join DuckDB may meet x and y on the clock alone, where `y` is a join whose size it misjudges: 51 GB spilt
@@ -313,13 +341,25 @@ rb_link_vessel_tracks <- function(
   } else {
     sprintf(" OR (rb_idx, rb_idy) IN (SELECT (%s, %s) FROM (%s))", out_x, out_y, pairs_sql)
   }
+  went <- if (moving) {
+    .rb_fill(
+      "
+  xf AS (SELECT rb_idx, rb_day, arg_min((lon, lat), (time, lon, lat)) AS rb_1 FROM xp GROUP BY ALL),
+  xm AS MATERIALIZED (
+    SELECT DISTINCT xp.rb_idx, xp.rb_day FROM xp JOIN xf USING (rb_idx, rb_day)
+    WHERE {.rb_haversine_sql('rb_1[1]', 'rb_1[2]', 'lon', 'lat')} > {ms * min_dt_s}),"
+    )
+  } else {
+    ""
+  }
   .rb_fill(
     "
-  WITH xs AS MATERIALIZED (
-    SELECT row_number() OVER () AS rb_i, rb_idx, time, lon, lat, CAST(time AS DATE) AS rb_day, rb_s
-    FROM (SELECT {id_x} AS rb_idx, time, lon, lat, floor(epoch(time) / {dt_s})::BIGINT AS rb_s
-          FROM ({x_sql})
-          WHERE {id_x} IS NOT NULL AND time IS NOT NULL AND lon IS NOT NULL AND lat IS NOT NULL{moving})
+  WITH xp AS MATERIALIZED (
+    SELECT {id_x} AS rb_idx, time, lon, lat, CAST(time AS DATE) AS rb_day, floor(epoch(time) / {dt_s})::BIGINT AS rb_s
+    FROM ({x_sql}) WHERE {id_x} IS NOT NULL AND time IS NOT NULL AND lon IS NOT NULL AND lat IS NOT NULL),{went}
+  xs AS MATERIALIZED (
+    SELECT row_number() OVER () AS rb_i, rb_idx, time, lon, lat, rb_day, rb_s
+    FROM xp {if (moving) 'SEMI JOIN xm USING (rb_idx, rb_day)' else ''}
     QUALIFY row_number() OVER (PARTITION BY rb_idx, rb_s ORDER BY time, lon, lat) = 1),
   ys AS MATERIALIZED (
     SELECT row_number() OVER () AS rb_i, {id_y} AS rb_idy, time, lon, lat, floor(epoch(time) / {dt_s})::BIGINT AS rb_s
@@ -557,7 +597,9 @@ rb_link_vessel_landings <- function(
 #' 1. A label holds from the day it was stated until the next one; the first also holds back to the unit's first day.
 #' 2. In that time the witnesses look for the vessels that the unit's labels name, period by period. The one that was
 #'    there on more days than not is the unit's vessel, and it changes in the period where another of them is first
-#'    seen. The witnesses can so correct a label that came late, or that names a vessel that has left.
+#'    seen. The witnesses can so correct a label that came late, or that names a vessel that has left. They do it by
+#'    whole periods: in the period a label was stated in, the unit changes vessel on the label's day, and a label some
+#'    days late leaves the unit's days before it with the vessel before (see below).
 #' 3. Before the first and after the last period in which one of them was seen, and in all of the time if none was, the
 #'    witnesses may name another vessel: one that was there on more days than not, and on `min_days` or more, from the
 #'    first period it is seen in that time to the last. No other unit may have been that vessel's on more days in all of
@@ -611,6 +653,10 @@ rb_link_vessel_landings <- function(
 #' and 40 days on 2.1 %, while the share that is right stays between 92.5 and 93.5 %. A unit heard for a shorter time
 #' than `min_days` needs a label. Raise it where an error is worse than a gap. Counting by quarter or by year in place
 #' of month agrees as well, to within 0.02 % of the pings.
+#'
+#' A label some days late costs those days. On the 68 changes of vessel in Iceland's units that a label dates and a
+#' witness bears out, labels set 7 days late left 17 of 12.15 million pings with the vessel before, 14 days 831 and 25
+#' days 2,924: a unit is mostly off while it changes vessel. Where such days matter, count the witnesses by week.
 #'
 #' @param x A data frame or lazy DuckDB table with the unit's id and `time`: its pings, or a row for each day it was
 #'   heard. Only the first and the last day are read.

@@ -61,7 +61,9 @@ its \code{basis}; a unit can pass from one vessel to another.
 \item A label holds from the day it was stated until the next one; the first also holds back to the unit's first day.
 \item In that time the witnesses look for the vessels that the unit's labels name, period by period. The one that was
 there on more days than not is the unit's vessel, and it changes in the period where another of them is first
-seen. The witnesses can so correct a label that came late, or that names a vessel that has left.
+seen. The witnesses can so correct a label that came late, or that names a vessel that has left. They do it by
+whole periods: in the period a label was stated in, the unit changes vessel on the label's day, and a label some
+days late leaves the unit's days before it with the vessel before (see below).
 \item Before the first and after the last period in which one of them was seen, and in all of the time if none was, the
 witnesses may name another vessel: one that was there on more days than not, and on \code{min_days} or more, from the
 first period it is seen in that time to the last. No other unit may have been that vessel's on more days in all of
@@ -116,6 +118,10 @@ units hidden, 1 day gives another vessel on 6.1 \% of the pings, 5 days on 4.3 \
 and 40 days on 2.1 \%, while the share that is right stays between 92.5 and 93.5 \%. A unit heard for a shorter time
 than \code{min_days} needs a label. Raise it where an error is worse than a gap. Counting by quarter or by year in place
 of month agrees as well, to within 0.02 \% of the pings.
+
+A label some days late costs those days. On the 68 changes of vessel in Iceland's units that a label dates and a
+witness bears out, labels set 7 days late left 17 of 12.15 million pings with the vessel before, 14 days 831 and 25
+days 2,924: a unit is mostly off while it changes vessel. Where such days matter, count the witnesses by week.
 }
 
 \examples{

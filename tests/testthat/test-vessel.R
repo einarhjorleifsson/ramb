@@ -202,9 +202,18 @@ test_that("co-location equals a plain computation over every pair of pings", {
   expect_true(all(c("unit_x", "unit_y", "unit_y_other") %in% names(s)))
 })
 
-# method "days" as plain R loops: of x the first ping in every dt_s, of y the nearest in time within dt_s
-vt_days_brute <- function(x, y, dt_s = 60, kn_max = 40, min_dt_s = 60) {
+# method "days" as plain R loops: of x the first ping in every dt_s, of y the nearest in time within dt_s; with
+# `moving`, only the days on which x went further from its first ping than two pings of one moment may lie apart
+vt_days_brute <- function(x, y, dt_s = 60, kn_max = 40, min_dt_s = 60, moving = TRUE) {
   x <- x[order(x$unit, x$time), ]
+  if (moving) {
+    went <- lapply(split(x, list(x$unit, as.Date(x$time, tz = "UTC")), drop = TRUE), function(d) {
+      far <- rb_calc_distance(lon1 = d$lon[1], lat1 = d$lat[1], lon2 = d$lon, lat2 = d$lat, method = "haversine")
+      if (max(far) > kn_max * 1852 / 3600 * min_dt_s) d
+    })
+    x <- do.call(rbind, went)
+    x <- x[order(x$unit, x$time), ]
+  }
   x <- x[!duplicated(data.frame(x$unit, floor(as.numeric(x$time) / dt_s))), ]
   out <- NULL
   for (u in unique(x$unit)) {
@@ -282,14 +291,39 @@ test_that("days: one vessel, a neighbour, a day apart and a day in port", {
   expect_equal(p$mmsi, rep(c(111, 222), c(3, 4)))
   expect_equal(p$there, c(1, 1, 0, 1, 0, 0, 0), ignore_attr = TRUE)
   expect_true(all(p$there + p$not_there == 1))
-  # `min_speed` is asked of x alone, and y needs no speed for it
-  still <- x
-  still$speed <- 0
-  y0 <- y
-  y0$speed <- NULL
-  expect_equal(nrow(rb_link_vessel_tracks(still, y0, "unit", "mmsi", method = "days", min_speed = 1)), 0)
-  expect_equal(rb_link_vessel_tracks(x, y0, "unit", "mmsi", method = "days", min_speed = 1), r)
+  # no speed is needed, of either
+  expect_equal(
+    rb_link_vessel_tracks(x[c("unit", "time", "lon", "lat")], y[c("mmsi", "time", "lon", "lat")], "unit", "mmsi", method = "days"),
+    r
+  )
+  expect_error(rb_link_vessel_tracks(x, y, "unit", "mmsi", method = "days", min_speed = 1), "moving")
+  expect_error(rb_link_vessel_tracks(x, y, "unit", "mmsi", method = "days", moving = NA), "moving")
   expect_error(rb_link_vessel_tracks(x, y, "unit", "mmsi", method = "days", kn_max = 0), "kn_max")
+})
+
+test_that("days: a unit that lies still all day says nothing, at a quay that no list of ports holds", {
+  t0 <- as.POSIXct("2024-03-01", tz = "UTC")
+  # unit 1 lies at a quay for two days, a few metres off either way, sails with vessel 111 on the third, and lies there
+  # again. Vessel 222 is its neighbour at the quay and stays
+  at <- function(d, h) t0 + 86400 * d + 600 * h
+  swing <- 1e-4 * sin(1:100)
+  quay <- function(d) data.frame(time = at(d, 1:100), lon = -22 + swing, lat = 64)
+  sail <- data.frame(time = at(2, 1:100), lon = -22 + 0.02 * 1:100, lat = 64)
+  x <- cbind(unit = 1, rbind(quay(0), quay(1), sail, quay(3)))
+  y <- rbind(
+    cbind(mmsi = 111, sail),
+    cbind(mmsi = 222, transform(rbind(quay(0), quay(1), quay(2), quay(3)), lon = lon + 3e-4))
+  )
+  y$time <- y$time + 10
+  f <- function(...) {
+    as.data.frame(rb_link_vessel_tracks(x, y, "unit", "mmsi", method = "days", period = NULL, ...))[2:5][-2]
+  }
+  expect_equal(f(), data.frame(mmsi = 111, there = 1, not_there = 0), ignore_attr = TRUE)
+  expect_equal(f(moving = FALSE), data.frame(mmsi = c(111, 222), there = c(1, 3), not_there = c(0, 1)), ignore_attr = TRUE)
+  # a day across the date line is a day at sea
+  w <- function(d) transform(d, lon = (lon - 159 + 540) %% 360 - 180)
+  z <- rb_link_vessel_tracks(w(x), w(y), "unit", "mmsi", method = "days", period = NULL)
+  expect_equal(z$mmsi, 111)
 })
 
 test_that("days equal a plain computation over every moment, data frame = lazy", {
@@ -309,8 +343,8 @@ test_that("days equal a plain computation over every moment, data frame = lazy",
   names(y)[1] <- "mmsi"
   y <- dplyr::bind_rows(y, dplyr::mutate(x[x$unit == 2, ], unit = NULL, mmsi = 105, time = time + 50))
   every <- expand.grid(unit = 1:3, mmsi = 101:105)
-  for (s in list(c(60, 40, 60), c(300, 25, 60), c(45, 10, 120))) {
-    b <- vt_days_brute(x, y, s[1], s[2], s[3])
+  for (s in list(c(60, 40, 60, 1), c(300, 25, 60, 1), c(45, 10, 120, 1), c(300, 25, 60, 0))) {
+    b <- vt_days_brute(x, y, s[1], s[2], s[3], s[4] == 1)
     f <- function(x, y) {
       r <- rb_link_vessel_tracks(
         x,
@@ -321,6 +355,7 @@ test_that("days equal a plain computation over every moment, data frame = lazy",
         method = "days",
         kn_max = s[2],
         min_dt_s = s[3],
+        moving = s[4] == 1,
         period = NULL,
         pairs = every
       )

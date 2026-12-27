@@ -19,12 +19,13 @@ rb_link_vessel_tracks(
   min_score = 0.8,
   method = c("score", "days"),
   kn_max = 40,
-  min_dt_s = 60
+  min_dt_s = 60,
+  moving = TRUE
 )
 }
 \arguments{
-\item{x, y}{Data frames or lazy DuckDB tables with an id, \code{time}, \code{lon}, \code{lat} and, unless \code{min_speed} is \code{NULL},
-\code{speed} (knots). Lazy tables must share a connection.}
+\item{x, y}{Data frames or lazy DuckDB tables with an id, \code{time}, \code{lon}, \code{lat} and, by \code{"score"} unless \code{min_speed} is
+\code{NULL}, \code{speed} (knots). Lazy tables must share a connection.}
 
 \item{id_x, id_y}{The id columns.}
 
@@ -32,8 +33,8 @@ rb_link_vessel_tracks(
 
 \item{dist_m}{How close in space, metres, it must be for a hit (\code{"score"}).}
 
-\item{min_speed}{The speed, knots, from which a ping counts as moving; \code{NULL} counts every ping. By \code{"score"} 1,
-asked of both feeds; by \code{"days"} \code{NULL}, asked of \code{x} alone where given.}
+\item{min_speed}{The speed, knots, from which a ping counts as moving, asked of both feeds; \code{NULL} counts every ping
+(\code{"score"}; by \code{"days"} see \code{moving}).}
 
 \item{period}{\code{"day"}, \code{"week"}, \code{"month"}, \code{"quarter"} or \code{"year"}, or \code{NULL} for the whole span.}
 
@@ -49,6 +50,8 @@ id_x has pings. By \code{"days"} a pair is counted in every period, and \code{pe
 
 \item{kn_max, min_dt_s}{How far apart two pings of one moment may lie (\code{"days"}): as far as a vessel goes at \code{kn_max}
 knots in the time between them, or in \code{min_dt_s} seconds where that is longer.}
+
+\item{moving}{\code{TRUE} (the default) counts only the days on which the unit of \code{x} moved, \code{FALSE} every day (\code{"days"}).}
 }
 \value{
 By \code{"days"}, one row per (id_x, id_y, period): the two ids, \code{period}, and the number of days \code{there} and
@@ -94,6 +97,11 @@ of \code{\link[=rb_flag_ping]{rb_flag_ping()}}. On a day the two were \code{ther
 \code{not_there}. Days on which they were never heard within \code{dt_s} of each other say nothing. A source whose clock is
 minutes off reads as not there: put the clocks right first (\code{\link[=rb_create_ping_lags]{rb_create_ping_lags()}} measures them).
 
+A day on which the unit of \code{x} stayed in one place says nothing either, since every vessel at the same quay is
+beside it then. It moved on a day if some ping lies further from the day's first than two pings of one moment may lie
+apart (\code{kn_max} knots for \code{min_dt_s} seconds, 1.2 km with the defaults). This is read from the positions, so no speed
+is needed. \code{moving = FALSE} counts those days too.
+
 What the days add up to is left to the reader: \emph{there} on more days than not is the plain rule. On eight weeks of
 Iceland's fleet (2014-2023), judged by the vessel number written on each tracking unit, it links 3,543 of 3,559 units
 with their own MMSI, and 639 with another vessel's, 122 of them on two days or more: boats that keep company. The
@@ -102,13 +110,22 @@ other settings tried there:
 \item A moment (\code{dt_s}) of 30 seconds finds 8 \% fewer pairs, one of five minutes 18 \% more and three times as many wrong
 ones. Raise it for a source that reports seldom.
 \item \code{kn_max} of 25 knots loses 4 more of the 3,559 and has 40 \% fewer wrong ones; 60 knots wins none and has 60 \% more.
-\item Asking the pings of \code{x} to move at a knot or more (\code{min_speed = 1}) loses 6 \% of the pairs and a fifth of the wrong
-ones. It is asked of \code{x} alone: what lies beside a moving vessel moves.
 }
 
-In port every boat lies beside others: leave the pings in port out of both tables (\code{\link[=rb_flag_ping_port]{rb_flag_ping_port()}}). With them
-in there are nearly six times as many wrong pairs. Where the ports are not known, \code{min_speed = 1} takes out four in
-ten.
+In port every boat lies beside others: leave the pings in port out of both tables (\code{\link[=rb_flag_ping_port]{rb_flag_ping_port()}}). \code{moving}
+is the guard for the quay that is on no list of ports. On the same weeks (the pairs counted anew on 2026-12-27; wrong
+ones are those met on two days or more):\tabular{llrr}{
+   days that count \tab pings in port \tab right pairs \tab wrong pairs \cr
+   every day \tab left out \tab 3,543 \tab 122 \cr
+   the unit moved \tab left out \tab 3,487 \tab 112 \cr
+   every day \tab in \tab 3,719 \tab 1,370 \cr
+   the unit moved \tab in \tab 3,597 \tab 320 \cr
+}
+
+
+Asking each ping for a recorded speed of a knot or more, as \code{min_speed} did here until 2026.12.27, did worse with the
+ports in: 3,432 right pairs and 502 wrong ones. A source that reports once a day or less never shows a unit moving
+within a day: give \code{moving = FALSE} for it.
 
 A pair is returned if on some period's days it was there more often than not, or if it is in \code{pairs}: give the pairs
 an existing key or label names there, so that one that never meets is told.
