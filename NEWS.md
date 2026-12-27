@@ -1,3 +1,30 @@
+# ramb 2026.12.27
+
+Mends to functions there were. Three change results with their defaults: `rb_link_vessel_tracks(method = "days")`,
+`rb_create_fishing_ranges()` and `rb_share_catch(method = "eflalo")`.
+
+- Breaking: `rb_link_vessel_tracks(method = "days")` counts only the days on which the unit of `x` moved: a ping further
+  from the day's first than `kn_max` for `min_dt_s`, 1.2 km by default. Two boats that lie side by side for weeks at a
+  quay that is on no list of ports are no longer evidence that they are one. It needs no speed column. `moving = FALSE`
+  counts every day, as before; give it for a source that reports once a day or less. With this method `min_speed` is
+  refused: a speed told by the source did worse on Iceland's units (3,432 right pairs and 502 wrong with the pings in
+  port left in; by `moving` 3,597 and 320). The method `"score"` is unchanged.
+- Fix: `rb_create_fishing_ranges()` gave a vessel that tows most of the time a range of a tenth of a knot or two (issue
+  2). The bandwidth no longer weighs the quartiles, which both lie inside such a vessel's towing speeds. On the Icelandic
+  tows and hauls of 2018 the pings left out fell from 666,941 to 271,321.
+- Fix: `rb_share_catch(method = "eflalo")` sends a dated event with no fishing ping on its day to its rectangle's fishing
+  pings before the whole trip's, as its order of levels says; it went to the trip's at once. Where the finer levels have
+  served every ping of a level, its catch is shared over all of them, so that no kilogram is lost. A trip with no fishing
+  ping keeps its catch, and a warning says how much. `raise_unallocated` and `raise_unmatched`, which did nothing, are out.
+- Fix: `rb_extract_metier()` gives `NA` for a part that a code lacks. It gave `"OTB_NA"` or `"NA_NA"` as the metier 5, and
+  stopped on a code with no target.
+- Fix: `rb_add_effort(max_interval_s = Inf)` stopped; it is now no limit. A limit that is no number of seconds is refused.
+  The help page no longer says that `long = "drop"` with 5 seconds gives the ICES data call's hours: it does not, and the
+  page says what the data call does.
+- `rb_flag_ping_duplicate()` no longer needs a column that names the feed: with no `provider` column, or `feed = NULL`,
+  the pings are one feed.
+- `rb_create_vessel_key()`: the help says what a label some days late costs (issue 3). The key is unchanged.
+
 # ramb 2026.12.25.1
 
 - The vessel match and the port visits of 2026.12.23.1 to 2026.12.24.3, below, are in this version with the track's
