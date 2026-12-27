@@ -287,6 +287,51 @@ test_that("misuse names the step to run first; method eflalo keeps the ICES shar
   )
   o <- rb_share_catch(ep, ee, method = "eflalo")
   expect_equal(sum(o$LE_KG, na.rm = TRUE), 90)
+  expect_error(rb_share_catch(ep, ee, method = "eflalo", raise_unmatched = TRUE), "unused")
+})
+
+test_that("eflalo: day and rectangle, else the rectangle, else the trip, and no kilogram lost on the way", {
+  p <- tibble::tibble(
+    .pid = 1:6L,
+    VE_COU = "IS",
+    VE_REF = "1",
+    FT_REF = "T1",
+    time = as.POSIXct("2024-06-01 06:00", tz = "UTC") + 86400 * c(0, 0, 1, 1, 1, 1),
+    ir = c("54D9", "54D9", "54D9", "54E0", "54E0", "54E0"),
+    state = c(1L, 1L, 1L, 1L, 1L, 0L)
+  )
+  e <- function(date, rect, kg, trip = "T1") {
+    tibble::tibble(
+      .eid = seq_along(kg),
+      VE_COU = "IS",
+      VE_REF = "1",
+      FT_REF = trip,
+      date = as.Date(date),
+      LE_RECT = rect,
+      LE_KG = kg,
+      LE_EURO = kg / 10
+    )
+  }
+  f <- function(...) rb_share_catch(p, e(...), method = "eflalo")
+  # a dated record with no ping on its day keeps to its rectangle; so does one with no date
+  expect_equal(f("2024-06-09", "54E0", 90)$LE_KG, c(NA, NA, NA, 45, 45, NA))
+  expect_equal(f("2024-06-09", "54E0", 90)$.how, c(NA, NA, NA, "2 trip_rectangle", "2 trip_rectangle", NA))
+  expect_equal(f(NA, "54E0", 90)$LE_KG, c(NA, NA, NA, 45, 45, NA))
+  # a rectangle with no ping, or none told: the trip's
+  expect_equal(f("2024-06-01", "60A1", 50)$LE_KG, c(rep(10, 5), NA))
+  expect_equal(f(NA, NA_character_, 50)$LE_KG, c(rep(10, 5), NA))
+  # the pings a finer level left are served first, and all of them where it left none
+  r <- f(c("2024-06-01", "2024-06-09"), "54D9", c(100, 30))
+  expect_equal(r$LE_KG, c(50, 50, 30, NA, NA, NA))
+  r <- f(c("2024-06-02", "2024-06-09"), "54E0", c(100, 30))
+  expect_equal(r$LE_KG, c(NA, NA, NA, 65, 65, NA))
+  expect_equal(r$LE_EURO, r$LE_KG / 10)
+  expect_equal(r$.how[4], "1 trip_rectangle_day+2 trip_rectangle")
+  r <- f(c("2024-06-01", "2024-06-02", "2024-06-02", NA), c("54D9", "54D9", "54E0", NA), c(10, 20, 30, 50))
+  expect_equal(sum(r$LE_KG, na.rm = TRUE), 110)
+  # a trip with no fishing ping keeps its catch, and is told
+  expect_warning(r <- f("2024-06-01", "54D9", c(70, 5), c("T9", "T1")), "70 kg of 1 events")
+  expect_equal(sum(r$LE_KG, na.rm = TRUE), 5)
 })
 
 test_that("units are the same every run: landings tied on their day, and a landing over two islands", {

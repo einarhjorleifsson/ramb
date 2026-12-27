@@ -132,6 +132,7 @@ utils::globalVariables(
     ".pid",
     ".step",
     ".wt",
+    "free",
     "FT_REF",
     "IQR",
     "LE_EURO",

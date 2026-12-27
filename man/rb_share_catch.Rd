@@ -45,7 +45,8 @@ the value), in one unit of weight.}
 
 \item{vid, time, start, end}{The vessel, time and interval columns.}
 
-\item{...}{For \code{method = "eflalo"}: \code{remove_diagnostic}, \code{raise_unallocated}, \code{raise_unmatched}.}
+\item{...}{For \code{method = "eflalo"}: \code{remove_diagnostic}, \code{TRUE} (the default) or \code{FALSE} to keep the ping's date and
+its weight in the sharing.}
 }
 \value{
 One row per (fishing ping, unit, species): \code{vid}, \code{time}, \code{unit_id} and \code{resolution} (the unit the
@@ -70,7 +71,9 @@ used (\code{approach}), so the catch can be shared under each and compared.
 \code{method = "eflalo"} keeps the ICES VMS data call's sharing on EFLALO-shaped tables: \code{units} is then the
 events table (\code{.eid}, \code{VE_COU}, \code{VE_REF}, \code{FT_REF}, \code{date}, \code{LE_RECT}, \code{LE_KG}, \code{LE_EURO}), \code{pings} have
 \code{.pid}, \code{VE_COU}, \code{VE_REF}, \code{time}, \code{FT_REF}, \code{ir} and \code{state}, and the result is the pings with \code{LE_KG},
-\code{LE_EURO} and \code{.how}; see \code{vignette("catch")}.
+\code{LE_EURO} and \code{.how}; see \code{vignette("catch")}. An event goes to its trip's fishing pings of its day and rectangle, else
+to those of its rectangle, else to all of the trip's, a dated one too. A trip with no fishing ping keeps its catch, and a
+warning says how much.
 }
 \examples{
 t0 <- as.POSIXct("2024-03-01", tz = "UTC")

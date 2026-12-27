@@ -189,7 +189,9 @@ rb_add_catch_units <- function(
 #' `method = "eflalo"` keeps the ICES VMS data call's sharing on EFLALO-shaped tables: `units` is then the
 #' events table (`.eid`, `VE_COU`, `VE_REF`, `FT_REF`, `date`, `LE_RECT`, `LE_KG`, `LE_EURO`), `pings` have
 #' `.pid`, `VE_COU`, `VE_REF`, `time`, `FT_REF`, `ir` and `state`, and the result is the pings with `LE_KG`,
-#' `LE_EURO` and `.how`; see `vignette("catch")`.
+#' `LE_EURO` and `.how`; see `vignette("catch")`. An event goes to its trip's fishing pings of its day and rectangle, else
+#' to those of its rectangle, else to all of the trip's, a dated one too. A trip with no fishing ping keeps its catch, and a
+#' warning says how much.
 #'
 #' @param pings A data frame or lazy DuckDB table with `vid`, `time`, the fishing column and `hours`
 #'   ([rb_add_effort()]).
@@ -203,7 +205,8 @@ rb_add_catch_units <- function(
 #' @param fishing,hours The pings' fishing column (one approach) and effort column.
 #' @param match_by As in [rb_add_catch_units()].
 #' @param vid,time,start,end The vessel, time and interval columns.
-#' @param ... For `method = "eflalo"`: `remove_diagnostic`, `raise_unallocated`, `raise_unmatched`.
+#' @param ... For `method = "eflalo"`: `remove_diagnostic`, `TRUE` (the default) or `FALSE` to keep the ping's date and
+#'   its weight in the sharing.
 #' @return One row per (fishing ping, unit, species): `vid`, `time`, `unit_id` and `resolution` (the unit the
 #'   catch was recorded in; a unit of several kinds of event joins them with `+`, e.g. `"haul+set"`),
 #'   `shared_unit_id` and `shared_resolution` (the unit it was shared in: the same, a
@@ -498,17 +501,15 @@ rb_share_catch <- function(
 
 # The ICES VMS datacall's catch sharing, kept as rb_share_catch(method = "eflalo") (fishycode plan 013, item 2).
 # EFLALO-shaped: pings with .pid, VE_COU, VE_REF, time, FT_REF, ir (ICES rectangle) and state (1 = fishing);
-# events with .eid, VE_COU, VE_REF, FT_REF, date, LE_RECT, LE_KG and LE_EURO. Each event's weight and value is
-# split evenly over the fishing pings of its trip at the finest level its information allows, and only to pings
-# not already allocated at a finer level: trip + rectangle + day, then trip + rectangle, then trip. Returns the
-# pings with LE_KG, LE_EURO and .how (the level that served them); remove_diagnostic = FALSE keeps more columns.
-# raise_unallocated and raise_unmatched are reserved and not implemented.
+# events with .eid, VE_COU, VE_REF, FT_REF, date, LE_RECT, LE_KG and LE_EURO. Each event goes to the finest level at
+# which its trip has a fishing ping: trip + rectangle + day, else trip + rectangle, else trip. Its weight and value are
+# split evenly over the fishing pings there that no finer level served, or over all of them if none is left, as
+# method = "units" does. Returns the pings with LE_KG, LE_EURO and .how (the level that served them, two joined by "+");
+# remove_diagnostic = FALSE keeps the ping's date and its weight at the finest of its levels.
 .rb_share_catch_eflalo <- function(
   pings,
   events,
-  remove_diagnostic = TRUE,
-  raise_unallocated = FALSE,
-  raise_unmatched = FALSE
+  remove_diagnostic = TRUE
 ) {
   # Input checks ----
   # Check for required columns and correct data types in 'pings' and 'events' data frames
@@ -600,182 +601,68 @@ rb_share_catch <- function(
     stop("LE_EURO in events must be numeric")
   }
 
-  # Prepare extra columns ----
+  # Each event's level: the finest at which its trip has a fishing ping ----
   pings <- pings |> dplyr::mutate(date = lubridate::as_date(time))
-  events <-
-    events |>
-    dplyr::mutate(state = 1L)
-
-  # Mapping step ----
-  # Determine at which allocation step each event should be joined
-  # Create step_plan to assign events to allocation steps based on available keys
-  step_plan <-
-    events |>
-    dplyr::select(.eid, VE_COU, VE_REF, FT_REF, date, LE_RECT) |>
-    dplyr::left_join(
-      pings |>
-        dplyr::filter(state == 1) |>
-        dplyr::select(VE_COU, VE_REF, FT_REF, date, LE_RECT = ir) |>
-        dplyr::distinct() |>
-        dplyr::mutate(vms = "yes"),
-      by = dplyr::join_by(VE_COU, VE_REF, FT_REF),
-      relationship = "many-to-many"
-    ) |>
-    dplyr::mutate(
-      .step = dplyr::case_when(
-        date.x == date.y & LE_RECT.x == LE_RECT.y & vms == "yes" ~ 1L,
-        is.na(date.x) & LE_RECT.x == LE_RECT.y & vms == "yes" ~ 2L,
-        vms == "yes" ~ 3L,
-        .default = 9999L
+  trip <- c("VE_COU", "VE_REF", "FT_REF")
+  levels <- list(
+    "1 trip_rectangle_day" = c(trip, "LE_RECT", "date"),
+    "2 trip_rectangle" = c(trip, "LE_RECT"),
+    "3 trip" = trip
+  )
+  fishing <- pings |>
+    dplyr::filter(state == 1) |>
+    dplyr::select(.pid, dplyr::all_of(trip), LE_RECT = ir, date)
+  left <- events
+  served <- NULL
+  for (how in names(levels)) {
+    by <- levels[[how]]
+    here <- dplyr::semi_join(left, fishing, by = by, na_matches = "never")
+    left <- dplyr::anti_join(left, fishing, by = by, na_matches = "never")
+    catch <- here |>
+      dplyr::summarise(
+        LE_KG = sum(LE_KG, na.rm = TRUE),
+        LE_EURO = sum(LE_EURO, na.rm = TRUE),
+        .by = dplyr::all_of(by)
       )
-    ) |>
-    dplyr::arrange(.step) |>
-    dplyr::select(.eid, .step) |>
-    dplyr::distinct(.eid, .keep_all = TRUE)
-
-  events <-
-    events |>
-    dplyr::left_join(step_plan, by = dplyr::join_by(.eid))
-
-  # Keep track of .pid that are not mapped after each step
-  PID_left <- pings$.pid
-
-  # Step 1: Join by trip + rectangle + day -------------------------------------
-  # Allocate events to pings at the most specific (date & rectangle) level
-  events1 <-
-    events |>
-    dplyr::filter(.step == 1) |>
-    dplyr::group_by(VE_COU, VE_REF, FT_REF, date, LE_RECT, state) |>
-    dplyr::summarise(
-      LE_KG = sum(LE_KG, na.rm = TRUE),
-      LE_EURO = sum(LE_EURO, na.rm = TRUE),
-      .groups = "drop"
+    # the pings no finer level served, or all of them where none is left
+    share <- fishing |>
+      dplyr::inner_join(catch, by = by, na_matches = "never") |>
+      dplyr::mutate(free = !.pid %in% served$.pid) |>
+      dplyr::filter(free | !any(free), .by = dplyr::all_of(by)) |>
+      dplyr::mutate(.wt = 1 / dplyr::n(), .by = dplyr::all_of(by)) |>
+      dplyr::transmute(.pid, .wt, LE_KG = LE_KG * .wt, LE_EURO = LE_EURO * .wt, .how = how)
+    served <- dplyr::bind_rows(served, share)
+  }
+  if (nrow(left) > 0) {
+    warning(
+      sprintf(
+        "%s kg of %d events are not shared: their trips have no fishing ping.",
+        format(round(sum(left$LE_KG, na.rm = TRUE)), big.mark = ","),
+        nrow(left)
+      ),
+      call. = FALSE
     )
+  }
 
-  pings1 <- pings |>
-    dplyr::inner_join(
-      events1,
-      by = c("VE_COU", "VE_REF", "FT_REF", "ir" = "LE_RECT", "date", "state")
-    ) |>
-    dplyr::group_by(VE_COU, VE_REF, FT_REF, ir, date) |>
-    dplyr::mutate(
-      .wt = ifelse(state == 1, 1 / dplyr::n(), NA_real_),
-      LE_KG = LE_KG * .wt,
-      LE_EURO = LE_EURO * .wt,
-      .how = "1 trip_rectangle_day"
-    ) |>
-    dplyr::ungroup()
-
-  PID_left <- PID_left[!PID_left %in% pings1$.pid]
-
-  # Step 2: Join by trip + rectangle -------------------------------------------
-  # Allocate remaining events to pings at the rectangle level
-
-  pings_left <-
-    pings |>
-    dplyr::filter(.pid %in% PID_left)
-
-  events2 <-
-    events |>
-    dplyr::filter(.step == 2L) |>
-    # avoid many-to-many among other things
-    dplyr::group_by(VE_COU, VE_REF, FT_REF, LE_RECT, state) |>
+  # A row a ping, as they came, with what it was served ----
+  served <- served |>
     dplyr::summarise(
-      LE_KG = sum(LE_KG, na.rm = TRUE),
-      LE_EURO = sum(LE_EURO, na.rm = TRUE),
-      .groups = "drop"
+      .wt = dplyr::first(.wt),
+      LE_KG = sum(LE_KG),
+      LE_EURO = sum(LE_EURO),
+      .how = paste(.how, collapse = "+"),
+      .by = .pid
     )
-
-  pings2 <-
-    pings_left |>
-    dplyr::select(-date) |>
-    dplyr::inner_join(
-      events2,
-      by = c("VE_COU", "VE_REF", "FT_REF", "ir" = "LE_RECT", "state")
-    ) |>
-    dplyr::group_by(VE_COU, VE_REF, FT_REF, ir, state) |>
-    dplyr::mutate(
-      .wt = ifelse(state == 1, 1 / dplyr::n(), NA_real_),
-      LE_KG = LE_KG * .wt,
-      LE_EURO = LE_EURO * .wt,
-      .how = "2 trip_rectangle"
-    ) |>
-    dplyr::ungroup()
-
-  PID_left <- PID_left[!PID_left %in% pings2$.pid]
-
-  # Step 3: Join by trip -------------------------------------------------------
-  # Allocate remaining events to pings at the trip level
-
-  pings_left <-
-    pings |>
-    dplyr::filter(.pid %in% PID_left)
-  events3 <-
-    events |>
-    dplyr::filter(.step == 3L) |>
-    dplyr::group_by(VE_COU, VE_REF, FT_REF, state) |>
-    dplyr::summarise(
-      LE_KG = sum(LE_KG, na.rm = TRUE),
-      LE_EURO = sum(LE_EURO, na.rm = TRUE),
-      .groups = "drop"
-    )
-  pings3 <-
-    pings_left |>
-    dplyr::left_join(events3, by = c("VE_COU", "VE_REF", "FT_REF", "state")) |>
-    dplyr::group_by(VE_COU, VE_REF, FT_REF, state) |>
-    dplyr::mutate(
-      .wt = ifelse(state == 1, 1 / dplyr::n(), NA_real_),
-      LE_KG = LE_KG * .wt,
-      LE_EURO = LE_EURO * .wt,
-      .how = ifelse(state == 1, "3 trip", NA)
-    ) |>
-    dplyr::ungroup()
-
-  # Combine allocation results from all steps into a single output data frame ----
-  out <-
-    dplyr::bind_rows(
-      pings1 |> dplyr::mutate(.how = as.character(.how)),
-      pings2 |> dplyr::mutate(.how = as.character(.how)),
-      pings3 |> dplyr::mutate(.how = as.character(.how))
-    ) |>
+  out <- pings |>
+    dplyr::left_join(served, by = ".pid") |>
     dplyr::arrange(.pid)
-
-  # Reserved: raise trips whose events were only partly allocated (not implemented)
-  if (raise_unallocated) {
-    # Under consideration
-    # Will likely be used to raise all catches within a trip with
-    #  those that were not allocated
-  }
-
-  # Reserved: share events whose trip has no match in pings (not implemented)
-  if (raise_unmatched) {
-    # Under consideration
-    # Will likely be used to raise any event trip catches that are not matched
-    # with trips in the pings data - likely first by vessel then by month, ...
-  }
-
-  # Remove diagnostic columns if requested
-  if (remove_diagnostic) {
-    out <-
-      out |>
-      dplyr::select(-c(date, .wt))
-  }
-
-  # Output checks --------------------------------------------------------------
-  # Validate that output matches input in row count and total LE_KG allocation
   if (nrow(pings) != nrow(out)) {
-    stop("Number of rows in output does not match input pings - File an issue")
+    stop("`.pid` must name each ping once.", call. = FALSE)
   }
-
-  kg_out <- sum(out$LE_KG, na.rm = TRUE)
-  kg_in <- sum(events$LE_KG, na.rm = TRUE)
-
-  if (abs(kg_out - kg_in) > 1e-6) {
-    warning(paste("kg in: ", round(kg_in), " kg out: ", round(kg_out)))
-    warning("Sum of LE_KG in output does not match events - File an issue")
+  if (remove_diagnostic) {
+    out <- dplyr::select(out, -c(date, .wt))
   }
-
-  return(out)
+  out
 }
 #' Sum the columns whose names share a prefix
 #'
