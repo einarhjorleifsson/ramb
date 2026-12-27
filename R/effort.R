@@ -17,8 +17,12 @@
 #' A ping stands for the interval to the vessel's next ping (`interval = "next"`) or since its previous one
 #' (`"previous"`, the ICES VMS data call's choice), within the vessel and the `by` groups (e.g. the voyage, so
 #' an interval never spans a port call). An interval longer than `max_interval_s` is capped at it or dropped
-#' (`long`); one shorter than `min_interval_s` is dropped. The ICES data call drops intervals over 2 hours and
-#' under 5 seconds: `long = "drop"`, `min_interval_s = 5`. The first or last ping of a group has no interval.
+#' (`long`); one shorter than `min_interval_s` is dropped. The first or last ping of a group has no interval.
+#'
+#' The ICES VMS data call counts otherwise, and no setting here gives its hours (its scripts of 2026, read by fishycode):
+#' a ping less than 5 minutes after the vessel's previous one is taken out first; the first ping of a trip gets the
+#' interval ahead, which the second ping gets as well; an interval over 4 hours counts as 8 hours, whatever its length;
+#' and the only ping of a trip counts as 4.
 #'
 #' `pressure` is the swept area of towed gear: hours × speed × width. It is what the gear sweeps if it is
 #' fishing, so sum it over fishing pings only. Pressure for static gear (quantity × soak) is not built yet.
@@ -32,7 +36,7 @@
 #' @param by Further columns an interval may not cross, e.g. `"voyage"`.
 #' @param interval `"next"` (the default) or `"previous"`.
 #' @param max_interval_s,long The longest interval a ping stands for, in seconds, and what happens to a
-#'   longer one: `"cap"` (the default) or `"drop"`.
+#'   longer one: `"cap"` (the default) or `"drop"`. `Inf`: no limit.
 #' @param min_interval_s Shorter intervals are dropped; 0 (the default) keeps them all.
 #' @param kw The engine power column, in `vessels` or in `pings`.
 #' @param vessel_by The columns `vessels` is joined by.
@@ -74,6 +78,15 @@ rb_add_effort <- function(
 ) {
   interval <- match.arg(interval)
   long <- match.arg(long)
+  for (a in c("max_interval_s", "min_interval_s")) {
+    v <- get(a)
+    if (!is.numeric(v) || length(v) != 1 || is.na(v) || v < 0) {
+      rlang::abort(sprintf("`%s` must be one number of seconds, 0 or more.", a))
+    }
+  }
+  if (is.infinite(min_interval_s)) {
+    rlang::abort("`min_interval_s` must be finite: no interval is that long.")
+  }
   also <- c(
     stats::setNames(by, by),
     if (!is.null(width)) c(width = width, speed = speed)
@@ -169,7 +182,9 @@ rb_add_effort <- function(
       tm
     )
   }
-  over <- if (long == "cap") sprintf("%s / 3600.0", max_interval_s) else "NULL"
+  # no limit is no comparison: R's Inf is not a number in SQL
+  too_long <- if (is.infinite(max_interval_s)) "false" else sprintf("rb_dt > %s", max_interval_s)
+  over <- if (long == "cap" && is.finite(max_interval_s)) sprintf("%s / 3600.0", max_interval_s) else "NULL"
   over_flag <- if (long == "cap") "'capped'" else "'dropped_long'"
   press <- if (is.null(width)) {
     "CAST(NULL AS DOUBLE)"
@@ -182,11 +197,11 @@ rb_add_effort <- function(
   WITH d0 AS (SELECT p.*, {dt} AS rb_dt, {kw_sel} AS rb_kw FROM ({p_sql}) p {kw_join}),
   d AS (SELECT d0.*,
           CASE WHEN rb_dt IS NULL OR rb_dt < {min_interval_s} THEN NULL
-               WHEN rb_dt > {max_interval_s} THEN {over}
+               WHEN {too_long} THEN {over}
                ELSE rb_dt / 3600.0 END AS hours,
           CASE WHEN rb_dt IS NULL THEN 'edge'
                WHEN rb_dt < {min_interval_s} THEN 'dropped_short'
-               WHEN rb_dt > {max_interval_s} THEN {over_flag} END AS interval_flag
+               WHEN {too_long} THEN {over_flag} END AS interval_flag
         FROM d0)
   SELECT d.* EXCLUDE (rb_dt, rb_kw, hours, interval_flag),
          d.hours,

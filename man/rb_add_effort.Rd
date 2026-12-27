@@ -31,7 +31,7 @@ kilowatts). \code{NULL} takes \code{kw} from \code{pings} if it is there.}
 \item{interval}{\code{"next"} (the default) or \code{"previous"}.}
 
 \item{max_interval_s, long}{The longest interval a ping stands for, in seconds, and what happens to a
-longer one: \code{"cap"} (the default) or \code{"drop"}.}
+longer one: \code{"cap"} (the default) or \code{"drop"}. \code{Inf}: no limit.}
 
 \item{min_interval_s}{Shorter intervals are dropped; 0 (the default) keeps them all.}
 
@@ -61,8 +61,12 @@ own, so the effort of one approach is the sum over the pings that column calls f
 A ping stands for the interval to the vessel's next ping (\code{interval = "next"}) or since its previous one
 (\code{"previous"}, the ICES VMS data call's choice), within the vessel and the \code{by} groups (e.g. the voyage, so
 an interval never spans a port call). An interval longer than \code{max_interval_s} is capped at it or dropped
-(\code{long}); one shorter than \code{min_interval_s} is dropped. The ICES data call drops intervals over 2 hours and
-under 5 seconds: \code{long = "drop"}, \code{min_interval_s = 5}. The first or last ping of a group has no interval.
+(\code{long}); one shorter than \code{min_interval_s} is dropped. The first or last ping of a group has no interval.
+
+The ICES VMS data call counts otherwise, and no setting here gives its hours (its scripts of 2026, read by fishycode):
+a ping less than 5 minutes after the vessel's previous one is taken out first; the first ping of a trip gets the
+interval ahead, which the second ping gets as well; an interval over 4 hours counts as 8 hours, whatever its length;
+and the only ping of a trip counts as 4.
 
 \code{pressure} is the swept area of towed gear: hours × speed × width. It is what the gear sweeps if it is
 fishing, so sum it over fishing pings only. Pressure for static gear (quantity × soak) is not built yet.

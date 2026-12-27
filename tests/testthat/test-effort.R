@@ -105,3 +105,13 @@ test_that("lazy results compose: two of them in a union", {
   u <- dplyr::collect(dplyr::union_all(a, b))
   expect_equal(nrow(u), 2 * nrow(pings))
 })
+
+test_that("an endless limit is no limit, and a limit that is no number is refused", {
+  far <- rb_add_effort(pings, max_interval_s = 1e9)
+  expect_equal(rb_add_effort(pings, max_interval_s = Inf), far)
+  expect_equal(rb_add_effort(pings, max_interval_s = Inf, long = "drop"), far)
+  expect_equal(dplyr::collect(rb_add_effort(as_lazy(pings), max_interval_s = Inf))$hours |> sort(), sort(far$hours))
+  expect_error(rb_add_effort(pings, max_interval_s = NA), "max_interval_s")
+  expect_error(rb_add_effort(pings, max_interval_s = "2 h"), "max_interval_s")
+  expect_error(rb_add_effort(pings, min_interval_s = Inf), "min_interval_s")
+})
