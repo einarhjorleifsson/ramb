@@ -4,7 +4,14 @@
 \alias{rb_thin_ping}
 \title{Thin the pings of each vessel}
 \usage{
-rb_thin_ping(x, every = NULL, share = NULL, vid = vid, time = time)
+rb_thin_ping(
+  x,
+  every = NULL,
+  share = NULL,
+  pace_s = NULL,
+  vid = vid,
+  time = time
+)
 }
 \arguments{
 \item{x}{A data frame or a lazy DuckDB table of pings.}
@@ -13,14 +20,17 @@ rb_thin_ping(x, every = NULL, share = NULL, vid = vid, time = time)
 
 \item{share}{A number above 0 and at most 1: keep about this share of the pings.}
 
-\item{vid, time}{The vessel and time columns, if named otherwise. Only \code{every} reads them.}
+\item{pace_s}{A number of seconds above 0: keep a ping only if it comes this long, or longer, after the last one kept.}
+
+\item{vid, time}{The vessel and time columns, if named otherwise. \code{every} and \code{pace_s} read them.}
 }
 \value{
 \code{x} with fewer rows: the same type and columns, and a data frame's rows in the order they came in.
 }
 \description{
 Keeps fewer pings, for a plot or a first look at a long track: every nth ping of each vessel in time (\code{every}), or
-about a share of the pings drawn at random (\code{share}). Give one of the two.
+about a share of the pings drawn at random (\code{share}). Or it thins a track as many suppliers do before they deliver it,
+to a ping every so many seconds (\code{pace_s}). Give one of the three.
 }
 \details{
 It reads no flag and judges no ping, so it is no filter of the flow. A step that reads the time between pings (a
@@ -30,6 +40,12 @@ With \code{every}, the first ping of each vessel is kept and then each \code{eve
 every call. A ping with no time is numbered after the vessel's timed pings; it is not dropped for having none.
 Pings of a vessel at the same time are numbered in the order of the rows in a data frame, and in no set order on a
 lazy table.
+
+With \code{pace_s}, a vessel's first ping is kept, and then each time the first that comes \code{pace_s} seconds or more after the
+last one kept. So no two kept pings lie closer than that, and where the track was sparser already every ping stays.
+Of pings at the same time one is kept, the first in a data frame. A ping with no time has no place in the pace and is
+left out. Thin a whole track and cut it afterwards: a track cut first starts its count anew in each part. Two feeds
+thinned to one pace can be compared, which they cannot be as they came.
 
 With \code{share}, each ping is kept with that probability: a vessel keeps about that share of its pings, and one of few
 pings may keep none. Each call draws anew, in DuckDB, so the caller's random number stream is not moved and
@@ -41,6 +57,8 @@ t0 <- as.POSIXct("2024-01-01", tz = "UTC")
 d <- data.frame(vid = rep(1:2, each = 10), time = t0 + 60 * rep(0:9, 2))
 # the first ping of each vessel, and each fifth after it
 rb_thin_ping(d, every = 5)
+# a ping every three minutes at the most
+rb_thin_ping(d, pace_s = 180)
 # about half of the pings, another half at each call
 nrow(rb_thin_ping(d, share = 0.5))
 }

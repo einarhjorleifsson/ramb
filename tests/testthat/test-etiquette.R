@@ -614,6 +614,16 @@ etiquette_cases <- local({
       note = "every third ping of each vessel in time; a share is drawn in DuckDB, R's random stream unmoved."
     ),
     list(
+      fn = "rb_thin_ping",
+      main = "x",
+      args = function() list(x = fresh(clocks), pace_s = 300),
+      shape = "subset",
+      lazy = TRUE,
+      sf = TRUE,
+      label = " (a pace)",
+      note = "of pings at one time the first row is kept."
+    ),
+    list(
       fn = "rb_create_ping_lags",
       main = "x",
       args = function() {
@@ -1474,6 +1484,58 @@ etiquette_cases <- local({
       note = "`vessels` may be lazy too."
     ),
 
+    list(
+      fn = "rb_create_effort_days",
+      main = "x",
+      args = function() {
+        pings <- tibble::tibble(
+          vid = c(1L, 1L, 1L, 2L, 2L, 3L),
+          gear = c("a", "a", "b", "a", "b", "b"),
+          time = t0 + 3600 * c(0, 1, 30, 0, 2, 5),
+          hours = c(1, 2, 1, 2, 1, 1),
+          .rid = 1:6
+        )
+        list(x = pings, method = "dates", by = "gear", split = "equal", start = "time", end = NULL)
+      },
+      shape = "new",
+      lazy = TRUE,
+      sf = FALSE
+    ),
+    list(
+      fn = "rb_create_effort_cells",
+      main = "x",
+      args = function() {
+        pings <- tibble::tibble(
+          vid = c(1L, 1L, 1L, 2L, 2L, 3L),
+          gear = c("a", "a", "b", "a", "b", "b"),
+          time = t0 + 3600 * c(0, 1, 30, 0, 2, 5),
+          hours = c(1, 2, 1, 2, 1, 1),
+          .rid = 1:6
+        )
+        list(x = pings, by = "gear", sum = "hours")
+      },
+      shape = "new",
+      lazy = TRUE,
+      sf = FALSE
+    ),
+    list(
+      fn = "rb_create_effort_account",
+      main = "x",
+      args = function() {
+        pings <- tibble::tibble(
+          vid = c(1L, 1L, 1L, 2L, 2L, 3L),
+          gear = c("a", "a", "b", "a", "b", "b"),
+          time = t0 + 3600 * c(0, 1, 30, 0, 2, 5),
+          hours = c(1, 2, 1, 2, 1, 1),
+          .rid = 1:6
+        )
+        list(x = dplyr::mutate(rb_add_effort(dplyr::select(pings, -hours)), .rid = 1:6), by = "gear")
+      },
+      shape = "new",
+      lazy = TRUE,
+      sf = FALSE
+    ),
+
     # Step 6: catch --------------------------------------------------------------------------------------------------
     list(
       fn = "rb_add_catch_units",
@@ -1634,6 +1696,21 @@ etiquette_cases <- local({
       lazy = TRUE,
       sf = FALSE,
       note = "one row per (unit, vid, period): days there, not there, silent and with no landing."
+    ),
+    list(
+      fn = "rb_add_vessel",
+      main = "x",
+      args = function() {
+        list(
+          x = tibble::tibble(mmsi = c(1, 1, 2, 3), time = t0 + 86400 * c(0, 40, 0, 0), .rid = 1:4),
+          key = tibble::tibble(mmsi = c(1, 2), vid = 11:12, d1 = as.Date("2020-01-01"), d2 = as.Date(NA)),
+          by = "mmsi"
+        )
+      },
+      shape = "same",
+      lazy = TRUE,
+      lazy_also = "key",
+      sf = FALSE
     ),
     list(
       fn = "rb_create_vessel_key",

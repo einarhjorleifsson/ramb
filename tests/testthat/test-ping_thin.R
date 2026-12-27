@@ -89,6 +89,9 @@ test_that("one of every and share, each within its bounds, and the columns every
   p <- thin_pings()
   expect_error(rb_thin_ping(p), "one of")
   expect_error(rb_thin_ping(p, every = 2, share = 0.5), "one of")
+  expect_error(rb_thin_ping(p, every = 2, pace_s = 60), "one of")
+  expect_error(rb_thin_ping(p, pace_s = 0), "`pace_s`")
+  expect_error(rb_thin_ping(p, pace_s = Inf), "`pace_s`")
   expect_error(rb_thin_ping(p, every = 0), "`every`")
   expect_error(rb_thin_ping(p, every = 2.5), "`every`")
   expect_error(rb_thin_ping(p, every = "2"), "`every`")
@@ -97,4 +100,40 @@ test_that("one of every and share, each within its bounds, and the columns every
   expect_error(rb_thin_ping(p[, c("id", "vid")], every = 2), "time")
   expect_error(rb_thin_ping(as_lazy(p[, c("id", "time")]), every = 2), "vid")
   expect_error(rb_thin_ping(1:3, share = 0.5), "data frame")
+})
+
+test_that("a pace: the first ping that comes so long after the last one kept, as a loop over the pings keeps it", {
+  t0 <- as.POSIXct("2024-03-01", tz = "UTC")
+  loop <- function(vid, t, pace) {
+    keep <- logical(length(t))
+    for (v in unique(vid)) {
+      last <- -Inf
+      for (i in which(vid == v)) {
+        if (t[i] - last >= pace) {
+          keep[i] <- TRUE
+          last <- t[i]
+        }
+      }
+    }
+    keep
+  }
+  d <- withr::with_seed(1, {
+    gaps <- sample(c(1, 7, 30, 59, 60, 61, 200, 3000), 3000, TRUE, prob = c(4, 4, 4, 2, 2, 2, 1, 1))
+    tibble::tibble(id = 1:3000, vid = rep(1:3, each = 1000), s = stats::ave(gaps, rep(1:3, each = 1000), FUN = cumsum))
+  })
+  d$time <- t0 + d$s
+  for (pace in c(60, 600)) {
+    want <- d$id[loop(d$vid, d$s, pace)]
+    s <- withr::with_seed(2, d[sample(nrow(d)), ])
+    out <- rb_thin_ping(s, pace_s = pace)
+    expect_identical(out, s[s$id %in% want, ])
+    lz <- rb_thin_ping(as_lazy(s), pace_s = pace)
+    expect_s3_class(lz, "tbl_lazy")
+    expect_setequal(dplyr::pull(lz, id), want)
+  }
+  # of pings at one time the first row; none with no time; a vessel with no id is thinned as one
+  q <- tibble::tibble(id = 1:6, vid = c(1, 1, 1, NA, NA, NA), time = t0 + c(0, 0, NA, 0, 30, 60))
+  expect_equal(rb_thin_ping(q, pace_s = 60)$id, c(1L, 4L, 6L))
+  expect_equal(nrow(dplyr::collect(rb_thin_ping(as_lazy(q), pace_s = 60))), 3)
+  expect_equal(nrow(rb_thin_ping(q[0, ], pace_s = 60)), 0)
 })
