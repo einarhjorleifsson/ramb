@@ -76,15 +76,6 @@
     c("d1", "d2", "basis", "there", "not_there", "witness"),
     after = "rb_link_vessel_landings"
   ),
-  .rb_step(
-    "rb_add_vessel",
-    "vessel",
-    "step",
-    "x",
-    "time",
-    "vessel_basis",
-    after = "rb_create_vessel_key"
-  ),
   # step 0: the streams' clocks (clock.R), before any speed or turn is derived across streams
   .rb_step(
     "rb_add_ping_stream",
@@ -634,44 +625,6 @@
       "effort_basis"
     ),
     after = "rb_add_fishing"
-  ),
-  .rb_step(
-    "rb_create_effort_days",
-    "effort",
-    "builder",
-    "x",
-    c("vid", "start"),
-    c("days", "n_no_day", "days_basis")
-  ),
-  .rb_step(
-    "rb_create_effort_cells",
-    "effort",
-    "builder",
-    "x",
-    "vid",
-    c("n_vessels", "n_rows", "few_vessels")
-  ),
-  .rb_step(
-    "rb_create_effort_account",
-    "effort",
-    "builder",
-    "x",
-    c("vid", "hours", "interval_flag"),
-    c(
-      "n_vessels",
-      "n_pings",
-      "n_hours",
-      "n_edge",
-      "n_dropped",
-      "hours",
-      "n_capped",
-      "hours_capped",
-      "kw_hours",
-      "hours_no_kw",
-      "pressure",
-      "hours_no_pressure"
-    ),
-    after = "rb_add_effort"
   ),
   # step 6: catch. rb_share_catch() returns a table of its own (one row per fishing ping, unit and species),
   # so it is a builder; its method = "eflalo" keeps its own checks.

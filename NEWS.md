@@ -1,18 +1,11 @@
+# ramb 2026.12.28
+
+- Out again: `rb_add_vessel()`, `rb_create_effort_days()`, `rb_create_effort_cells()` and `rb_create_effort_account()`,
+  which were in 2026.12.27.1 for a day and in no version on GitHub. Each is a join or a grouped sum that reads more
+  plainly in a few lines of dplyr. `rb_thin_ping(pace_s = )` stays.
+
 # ramb 2026.12.27.1
 
-Five pieces that every flow needs and each user wrote anew. The book's chapters listed them as missing (fishycode, the
-book review of 2026-12-27).
-
-- New: `rb_add_vessel()` puts the vessel on the pings from a dated key, such as `rb_create_vessel_key()` makes. A ping
-  the key does not cover keeps its row and is said to have no vessel. A key that gives one id twice at the same time,
-  which would double the pings, is refused.
-- New: `rb_create_effort_days()` counts days, and the way of counting has to be named: the periods of 24 hours each
-  voyage begins, or the calendar dates it touches. From voyages it gives days at sea, from hauls or fishing pings fishing
-  days. A day on which a vessel used two gears, or two rectangles, can count in each, be shared equally or by the hours.
-- New: `rb_create_effort_cells()` sums over cells or any other groups, counts the vessels in each from the pings, and
-  marks the groups with fewer than `min_vessels`, or empties their sums.
-- New: `rb_create_effort_account()`, one row to go with a total of hours: the pings with and without hours and why, the
-  hours on capped intervals, and the hours with no engine power or no swept area.
 - `rb_thin_ping()` has `pace_s`: the first ping that comes so many seconds or more after the last one kept, as many
   suppliers thin a track before they deliver it. The other two ways are unchanged.
 
