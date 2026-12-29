@@ -238,6 +238,7 @@ etiquette_cases <- local({
     dk_ports,
     min_dwell_s = 2 * 3600
   )
+  dk_port <- rb_port(dk, dk_ports)
   # the same port calls made in two chunks, each padded with the other's edge ping, for rb_merge_port_calls()
   dk_chunk_calls <- local({
     d <- dk[names(dk) != ".rid"]
@@ -636,6 +637,42 @@ etiquette_cases <- local({
       lazy = TRUE,
       sf = TRUE,
       note = ""
+    ),
+    list(
+      fn = "rb_clock",
+      main = "pings",
+      args = function() list(pings = dplyr::rename(fresh(clocks), feed = "stream"), reference = "a"),
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow: two feeds of two vessels."
+    ),
+    list(
+      fn = "rb_flag",
+      main = "pings",
+      args = function() list(pings = dplyr::rename(fresh(clocks), feed = "stream")),
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow; the speed is filled in too."
+    ),
+    list(
+      fn = "rb_port",
+      main = "pings",
+      args = function() list(pings = fresh(dk), ports = dk_ports),
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow; `ports` is an sf object, `port_events` may be lazy."
+    ),
+    list(
+      fn = "rb_voyage",
+      main = "pings",
+      args = function() list(pings = fresh(dk_port)),
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow; the pings as rb_port() gives them."
     ),
     list(
       fn = "rb_add_ping_clock",

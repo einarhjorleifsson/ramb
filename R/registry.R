@@ -5,7 +5,8 @@
 # read from columns, never from classes or attributes, because those do not survive parquet or a lazy DuckDB
 # query. The check helper below reads the registry, so a missing column is reported with the step that adds it.
 #
-# Kinds: "step" adds columns to the pings and passes every ping on; "builder" returns a table of its own (port
+# Kinds: "row" is a row of the flow diagram, a function with no verb (row.R); "step" adds columns to the pings and passes
+# every ping on; "builder" returns a table of its own (port
 # calls, voyages, windows, links); "tool" serves a step but is not one (plots, vocabularies, the MFRI logbook
 # helpers). The verbs follow the shape (fishycode plan 032): rb_create_*() for a table of its own, rb_add_*() for
 # the input with columns added, rb_flag_*() for a flag column, rb_link_*() for a table of pairs.
@@ -40,6 +41,43 @@
 }
 
 .rb_steps <- list(
+  # the rows of the flow diagram (row.R): one function a row, no verb, pings in and the same pings out
+  .rb_step(
+    "rb_clock",
+    "clock",
+    "row",
+    "pings",
+    c("vid", "time", "lon", "lat"),
+    c("time_delivered", "lag_s", "lag_basis")
+  ),
+  .rb_step(
+    "rb_flag",
+    "flag",
+    "row",
+    "pings",
+    c("vid", "time", "lon", "lat"),
+    # not `ping_flag`: a user's own is kept
+    c("speed_delivered", "speed_basis"),
+    after = "rb_clock"
+  ),
+  .rb_step(
+    "rb_port",
+    "port",
+    "row",
+    "pings",
+    c("vid", "time", "lon", "lat"),
+    c("port_call_id", "port_id", "last_port_call_id", "port_from", "port_to", "port_basis"),
+    after = "rb_flag"
+  ),
+  .rb_step(
+    "rb_voyage",
+    "voyage",
+    "row",
+    "pings",
+    c("vid", "time", "port_call_id", "last_port_call_id", "port_from", "port_to"),
+    c("voyage_id", "voyage_basis"),
+    after = "rb_port"
+  ),
   # vessel: which ids of two position feeds are one vessel, and which vessel each tracking unit is
   .rb_step(
     "rb_link_vessel_tracks",

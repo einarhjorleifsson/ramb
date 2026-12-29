@@ -6,7 +6,12 @@ fishing-activity flow. Functions are typically drafted in fishycode
 
 ## Naming
 
-- Every exported function is named verb first: `rb_<verb>_<stage>[_<detail>]`
+- **No verb is a row of the flow diagram** (fishycode plan 099, decision 468):
+  `rb_clock()`, `rb_flag()`, `rb_port()`, `rb_voyage()`. Pings in, the same
+  pings out, columns added with a `_basis`; fixed column names, no choice of
+  method; `save_to` writes the tables behind the row, and no function reads
+  them back. What they share is in `R/row.R`. Every other name has a verb:
+- Every other exported function is named verb first: `rb_<verb>_<stage>[_<detail>]`
   for a step of the fishing-activity flow, `rb_<verb>_<object>` for a tool
   that serves every step (`rb_calc_distance()`, `rb_encode_ices_rectangle()`).
 - The verb says what comes back (fishycode plan 032, 2026-10-19, after

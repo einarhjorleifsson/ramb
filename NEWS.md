@@ -1,3 +1,10 @@
+# ramb 2026.12.29.1
+
+- The first four rows of the flow diagram, each one function with no verb (fishycode plan 099): `rb_clock()`,
+  `rb_flag()`, `rb_port()` and `rb_voyage()`. Each takes the pings and gives the same pings back with columns added, so
+  they go in one string: `pings |> rb_clock() |> rb_flag() |> rb_port(ports) |> rb_voyage()`. `save_to` names a folder
+  for the tables behind a row. The functions they stand on are unchanged.
+
 # ramb 2026.12.29
 
 Out, since nothing used them (fishycode plan 099). 115 functions were exported, now 88.
