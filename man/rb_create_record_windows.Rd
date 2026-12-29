@@ -20,7 +20,8 @@ rb_create_record_windows(
 
 \item{key}{The columns that identify a record.}
 
-\item{min_hauls}{Recorded hauls a gear needs before its median haul is used.}
+\item{min_hauls}{Recorded hauls a gear needs, over all vessels, before its median haul is used for a vessel with
+fewer than ten of its own.}
 
 \item{trip}{The columns of \code{records} that identify a record's trip, or \code{NULL} (the default): a record with no
 usable time then gets its whole day. The trip may be a voyage of \code{\link[=rb_create_voyages]{rb_create_voyages()}} that
@@ -58,7 +59,8 @@ nothing.
 A window that starts inside one it may not cut starts at that window's end instead (\code{win_opened_by = "previous_event"}). Of two windows with the same start, the one that ends first is cut to nothing when the
 other may cut it (\code{w_end = w_start}; the row is kept); of two identical windows, the record with the higher
 key. The typical haul
-is the median recorded haul of the gear, used only where at least \code{min_hauls} are recorded.
+is the vessel's own median recorded haul with the gear, where it has at least ten; else that of every vessel with the
+gear, where at least \code{min_hauls} are recorded.
 
 With \code{trip}, a record that would get its whole day is placed by its trip instead: a span of time that holds the
 record, from \code{trip_start} to \code{trip_end}, such as its voyage from the track. Such records of a vessel on one trip

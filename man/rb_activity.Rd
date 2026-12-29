@@ -9,7 +9,7 @@ rb_activity(pings, gears = NULL, save_to = NULL)
 \arguments{
 \item{pings}{The pings from \code{\link[=rb_gear]{rb_gear()}}: a data frame or a lazy DuckDB table with \code{vid}, \code{time}, \code{lon}, \code{lat}, \code{speed}
 (knots), \code{voyage_id} and \code{gear}. If they have a column \code{fishing}, its answers are kept and only the empty ones filled.
-Flagged pings are left out, and get empty columns. Hand in all of a vessel's voyages together: its speeds are read from
+A column \code{phase}, from \code{\link[=rb_record]{rb_record()}}, holds the logged times. Flagged pings are left out, and get empty columns. Hand in all of a vessel's voyages together: its speeds are read from
 them all, and nets are hauled on a later voyage than they were set.}
 
 \item{gears}{Which kind of gear each of your gears is: \code{gear} and \code{gear_class}, one of \code{"trawl"} (any bottom trawl),
@@ -17,8 +17,8 @@ them all, and nets are hauled on a later voyage than they were set.}
 \code{"pots"}, \code{"jig"}, \code{"purse"} (purse seine) or \code{"other"}. \code{NULL}, the default, where \code{gear} holds these words or ICES
 gear or metier codes, such as \code{OTB} or \verb{OTB_DEF_>=120_0_0}.}
 
-\item{save_to}{A folder. The table behind the row is written there as \code{fishing_range.parquet}: for each vessel and kind of
-gear the fishing speed (\code{speed_min}, \code{speed_max}, and \code{range_basis}: \code{"own"}, \code{"others"} or \code{"none"}), and, where the
+\item{save_to}{A folder. The table behind the row is written there as \code{fishing_range.parquet}: for each vessel and gear
+the fishing speed (\code{speed_min}, \code{speed_max}, and \code{range_basis}: \code{"own"}, \code{"others"} or \code{"none"}), and, where the
 voyage was read whole, the cruising speed and the speed of the work it was read at (\code{cruising_kn}, \code{work_kn}). The
 default writes nothing.}
 }
@@ -45,10 +45,18 @@ those, take the words in \code{activity}. Otherwise setting is never fishing.
 
 \strong{No speed is asked for.} Each vessel's fishing speed comes from its own speeds with that gear
 (\code{\link[=rb_create_fishing_ranges]{rb_create_fishing_ranges()}}). A vessel with too few pings to show one, or whose own is far below that of the others
-with the same kind of gear, takes the middle one of the others.
+with the same gear, takes the middle one of the others. So give each gear its own code: a boat with a slow trawl and a
+fast one then has a speed for each.
+
+\strong{The log comes first.} Where \code{\link[=rb_record]{rb_record()}} has put a ping in a logged tow, haul or jigging, the vessel is at that work if
+its speed is its fishing speed, or if the voyage read whole says so. Otherwise the word is what the voyage or the speed
+gave: a logged haul may hold some steaming. In a logged setting the vessel is setting. A demersal seine's logged tow is
+fishing throughout. A record with a date alone, or one that covers several operations, decides nothing here. Outside the
+logged times the pings are read as if there were no log, so a haul nobody logged is still found.
 
 \code{activity_basis} says what answered:
 \itemize{
+\item \code{"record"}: a logged time;
 \item \code{"voyage"}: the voyage read whole, for trawls, dredges, demersal seines, longlines and nets. The parts have an order,
 such as that a trawl is set, then towed, then hauled, and a part is seldom very short. For longlines and seines the
 shape of the track speaks too, and a net's setting is known by its place, where the vessel hauls hours or days later;
@@ -57,11 +65,15 @@ shape of the track speaks too, and a net's setting is known by its place, where 
 speed.
 }
 
+A purse seine is fishing in its logged operation, though which part of it the ping is in is not told, and undecided
+elsewhere.
+
 \code{fishing_basis} says the same, or \code{"in_port"}, or \code{"given"} where the pings came with an answer of the user's own.
 }
 \section{How sure is it}{
 
-Not equally for every gear, and logged or measured times are better wherever there are any. Held against a national
+Not equally for every gear, and logged or measured times are better wherever there are any. What follows is of the pings
+with no logged time. Held against a national
 fleet's logged times, two years, up to twelve boats a gear and year, the hours called fishing were:
 \itemize{
 \item \strong{bottom trawls}: 106 to 108 \% of the logged, and 4 to 5 \% of all hours at sea wrong. Good enough to fill the gaps

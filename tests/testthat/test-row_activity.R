@@ -112,7 +112,9 @@ test_that("a seine fishes from when its net goes out until the ropes are closed"
   d <- mk_voyage(3, gear = "SDN")
   r <- rb_activity(d)
   expect_true(all(r$fishing[r$activity == "towing"]))
-  expect_false(any(r$fishing[r$activity %in% c("hauling", "steaming", "waiting")]))
+  expect_false(any(r$fishing[
+    r$activity %in% c("hauling", "steaming", "waiting")
+  ]))
 })
 
 test_that("flagged pings, port, no speed, no gear and an answer given are each told apart", {
@@ -351,11 +353,17 @@ test_that("the model's parts hold together", {
 test_that("a vessel whose pings all tell one speed does not stop the others", {
   set.seed(1)
   n <- 300
-  own <- rep(c(9, 4.5, 3, 1.2, 9), c(60, 10, 120, 12, 98)) * exp(stats::rnorm(n, 0, 0.08))
+  own <- rep(c(9, 4.5, 3, 1.2, 9), c(60, 10, 120, 12, 98)) *
+    exp(stats::rnorm(n, 0, 0.08))
   one <- function(vid, speed, gear) {
     data.frame(
-      vid = vid, time = as.POSIXct("2024-06-01", tz = "UTC") + 300 * seq_len(n), lon = -20 + 0.001 * seq_len(n), lat = 64,
-      speed = speed, voyage_id = 1, gear = gear
+      vid = vid,
+      time = as.POSIXct("2024-06-01", tz = "UTC") + 300 * seq_len(n),
+      lon = -20 + 0.001 * seq_len(n),
+      lat = 64,
+      speed = speed,
+      voyage_id = 1,
+      gear = gear
     )
   }
   for (gear in c("OTB", "OTM", "DRB", "SDN", "LLS", "GNS", "FPO", "LHM")) {
@@ -367,4 +375,101 @@ test_that("a vessel whose pings all tell one speed does not stop the others", {
       expect_identical(both$activity[both$vid == 2], alone$activity)
     }
   }
+})
+
+test_that("inside a logged time the log answers, and outside it the voyage as before", {
+  d <- mk_voyage(2)
+  r0 <- rb_activity(d)
+  # the log has the first tow alone, and says it began while the trawl was still going out; ten minutes of it at full speed
+  d$phase <- NA_character_
+  i <- 61:190
+  d$phase[i] <- "tow"
+  d$speed[121:145] <- 9
+  r <- rb_activity(d)
+  expect_true(all(
+    r$activity_basis[i] == "record" & r$fishing_basis[i] == "record"
+  ))
+  expect_true(all(r$activity_basis[-i] == "voyage"))
+  # where the speed fits the log's word stands; the fast part is no tow, whatever the log says
+  expect_true(all(r$fishing[80:110]))
+  expect_false(any(r$fishing[130:136]))
+  expect_equal(r$fishing, r$activity == "towing")
+  # the tow nobody logged is still found
+  expect_equal(r$activity[205:400], r0$activity[205:400])
+  expect_gt(sum(r$fishing[205:340]), 100)
+  # a column of no logged times, or of a date alone, changes nothing
+  for (w in list(NA, NA_character_, "day", "operation")) {
+    expect_equal(
+      rb_activity(transform(d, phase = w))$fishing,
+      rb_activity(d[names(d) != "phase"])$fishing
+    )
+  }
+  expect_error(rb_activity(transform(d, phase = 1)), "phase")
+  # the user's own answer comes before the log's
+  d$fishing <- NA
+  d$fishing[100] <- FALSE
+  r <- rb_activity(d)
+  expect_equal(r$fishing_basis[99:101], c("record", "given", "record"))
+  expect_false(r$fishing[100])
+})
+
+test_that("a logged setting is setting and never fishing, and a line's logged haul is hauling where the speed fits", {
+  d <- mk_voyage(1, gear = "LLS", tow_min = 240)
+  d$speed[71:310] <- 1.5 * exp(withr::with_seed(3, rnorm(240, 0, .1)))
+  d$phase <- NA_character_
+  d$phase[61:100] <- "set"
+  d$phase[150:300] <- "haul"
+  r <- rb_activity(d)
+  expect_true(all(r$activity[61:100] == "setting") && !any(r$fishing[61:100]))
+  expect_true(all(r$fishing[160:290]))
+  expect_true(all(r$section[c(61:100, 150:300)] == "operation"))
+})
+
+test_that("the log alone answers for a seine's tow, a purse seine, and a boat that shows no speed", {
+  d <- mk_voyage(1, gear = "SDN")
+  d$phase <- ifelse(seq_len(nrow(d)) %in% 65:120, "tow", NA)
+  r <- rb_activity(d)
+  expect_true(
+    all(r$fishing[65:120]) &&
+      all(r$activity[65:120] %in% c("setting", "towing"))
+  )
+  p <- transform(
+    mk_voyage(1, gear = "PS"),
+    phase = ifelse(d$phase == "tow", "operation", NA)
+  )
+  r <- rb_activity(p)
+  expect_identical(r$fishing, ifelse(seq_len(nrow(d)) %in% 65:120, TRUE, NA))
+  expect_equal(unique(r$fishing_basis), c("none", "record"))
+  expect_true(all(is.na(r$activity)))
+  z <- as.data.frame(dplyr::collect(rb_activity(as_lazy(p))))
+  expect_identical(z$fishing[order(z$time)], r$fishing)
+  few <- mk_voyage(1, seed = 7)[seq(1, 262, by = 5), ]
+  few$phase <- ifelse(few$truth == "towing", "tow", NA)
+  r <- rb_activity(few)
+  expect_identical(r$fishing, ifelse(few$truth == "towing", TRUE, NA))
+  expect_equal(unique(r$activity_basis), c("none", "record"))
+})
+
+test_that("a boat with two trawls has a speed for each", {
+  # a slow trawl on some voyages and a fast one on others
+  one <- function(v, gear, kn) {
+    d <- mk_voyage(2, voyage = v, day = v, seed = v, gear = gear)
+    d$speed[d$truth == "towing"] <- d$speed[d$truth == "towing"] * kn / 3
+    d
+  }
+  d <- rbind(
+    one(1L, "OTB", 3.8),
+    one(2L, "OTB", 3.8),
+    one(3L, "OTT", 2.4),
+    one(4L, "OTT", 2.4)
+  )
+  dir <- withr::local_tempdir()
+  r <- rb_activity(d, save_to = dir)
+  g <- as.data.frame(dplyr::collect(rb_read_parquet(file.path(
+    dir,
+    "fishing_range.parquet"
+  ))))
+  expect_equal(g$gear, c("OTB", "OTT"))
+  expect_equal(g$work_kn, c(3.8, 2.4), tolerance = .1)
+  expect_gt(mean(r$fishing == (d$truth == "towing")), .95)
 })

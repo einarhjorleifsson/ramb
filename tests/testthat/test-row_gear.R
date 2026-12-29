@@ -198,5 +198,8 @@ test_that("the rows go in one string, from the voyage to the effort", {
   expect_setequal(a$gear_basis, "landing")
   expect_setequal(b$gear_basis, c("record", "voyage"))
   expect_equal(sum(a$hours[a$fishing]), 2, tolerance = 0.1)
-  expect_identical(a$activity, b$activity)
+  # with the log the tow is its two hours; without it the track gives nearly the same
+  expect_setequal(b$activity_basis, c("record", "voyage"))
+  expect_true(all(b$fishing[b$phase %in% "tow"]))
+  expect_gt(mean(a$activity == b$activity), 0.95)
 })

@@ -20,8 +20,9 @@
 #'   A `"day"` takes only pings that no other record takes.
 #'
 #' `record_basis` is `"recorded"` (both ends are the logbook's), `"derived"` (one end, and `duration_m`), `"synthesised"`
-#' (an end is the usual length for the gear, or it is the whole day), `"reconstructed"` (from the voyage), `"capped"` (cut
-#' where the vessel's next record begins, for it is busy with one at a time) or `"none"`.
+#' (an end is the usual length for that vessel and gear, or it is the whole day), `"reconstructed"` (from the voyage), `"capped"` (cut
+#' where the vessel's next record begins, for it is busy with one at a time) or `"none"`. The usual length is the middle one of
+#' the vessel's own records with the gear, where it has ten; else of every vessel's with the gear, where there are 50.
 #'
 #' **You say which times yours are.** `t1` and `t2` are the start and end of setting, `t3` and `t4` of hauling. A trawler
 #' that logs two times may mean the tow (`t2`, `t3`) or the whole operation (`t1`, `t4`), and nothing here guesses which.
@@ -52,8 +53,8 @@
 #'   `Inf` for no limit). Landings of one vessel and day are taken in the order of `landing_id`. Leave out those with no
 #'   catch.
 #' @param gears Which kind of gear each of your gears is, as in [rb_activity()]; and, if you have it, `set_max_min`, the
-#'   minutes a setting usually takes, for records with no end of the setting. Without it the middle recorded setting of the
-#'   gear is used, where there are 50.
+#'   minutes a setting usually takes, for records with no end of the setting. The vessel's own middle setting with the gear
+#'   comes before it, where the vessel has recorded ten.
 #' @param abroad The `port_id` of ports whose landings are not in `landings`, such as those of other countries. A stop there
 #'   ends what a later landing can have come from, for the catch may have been landed there. A landing with no `port_id`
 #'   is looked for there first.
@@ -381,18 +382,24 @@ FROM (SELECT *, coalesce(%s, FALSE) AS rb_ok, CASE WHEN rb_ok AND voyage_id IS N
     con,
     sprintf(
       "
-WITH s AS (SELECT gear, median(epoch(t2 - t1) / 60.0) AS m FROM %1$s WHERE t2 > t1 GROUP BY gear HAVING count(*) >= 50),
+WITH s0 AS (SELECT vid, gear, epoch(t2 - t1) / 60.0 AS m FROM %1$s WHERE t2 > t1),
 -- the usual tow and jigging: what a record with one end and no duration lasted, as rb_create_record_windows() has it for a haul
-u AS (SELECT gear, median(m) AS m FROM (
-        SELECT b.gear, epoch(CASE k.rb_class WHEN 'towed' THEN b.t3 - b.t2 WHEN 'jigged' THEN b.t4 - b.t1 END) / 60.0 AS m
+u0 AS (SELECT * FROM (
+        SELECT b.vid, b.gear, epoch(CASE k.rb_class WHEN 'towed' THEN b.t3 - b.t2 WHEN 'jigged' THEN b.t4 - b.t1 END) / 60.0 AS m
         FROM %1$s b JOIN %2$s k ON k.gear = b.gear WHERE coalesce(b.grain, 'operation') = 'operation')
-      WHERE m > 0 GROUP BY gear HAVING count(*) >= 50),
+      WHERE m > 0),
+-- the vessel's own with the gear, where it has enough of them; else every vessel's with the gear
+s AS (SELECT gear, median(m) AS m FROM s0 GROUP BY gear HAVING count(*) >= 50),
+u AS (SELECT gear, median(m) AS m FROM u0 GROUP BY gear HAVING count(*) >= 50),
+s1 AS (SELECT vid, gear, median(m) AS m FROM s0 GROUP BY vid, gear HAVING count(*) >= %4$d),
+u1 AS (SELECT vid, gear, median(m) AS m FROM u0 GROUP BY vid, gear HAVING count(*) >= %4$d),
 x AS (SELECT b.* REPLACE (coalesce(b.grain, 'operation') AS grain), k.rb_class AS class,
-             coalesce(CASE WHEN b.t2 > b.t1 THEN epoch(b.t2 - b.t1) / 60.0 END, k.usual_set, s.m) AS set_max_min,
-             CASE WHEN b.duration_m > 0 THEN b.duration_m END AS stated_m, u.m AS usual_m,
+             coalesce(CASE WHEN b.t2 > b.t1 THEN epoch(b.t2 - b.t1) / 60.0 END, s1.m, k.usual_set, s.m) AS set_max_min,
+             CASE WHEN b.duration_m > 0 THEN b.duration_m END AS stated_m, coalesce(u1.m, u.m) AS usual_m,
              least(b.t1, b.t2, b.t3, b.t4) AS t_min, greatest(b.t1, b.t2, b.t3, b.t4) AS t_max
       FROM %1$s b LEFT JOIN %2$s k ON k.gear = b.gear LEFT JOIN s ON s.gear = b.gear
-           LEFT JOIN u ON u.gear = b.gear),
+           LEFT JOIN u ON u.gear = b.gear LEFT JOIN s1 ON s1.vid = b.vid AND s1.gear = b.gear
+           LEFT JOIN u1 ON u1.vid = b.vid AND u1.gear = b.gear),
 y AS (SELECT *, grain = 'operation' AND (class IS NULL OR (class = 'towed' AND t2 IS NULL AND t3 IS NULL)) AS whole FROM x),
 -- the voyage of a date: the only one the vessel was on that day
 v AS (SELECT y.record_id, any_value(v.voyage_id) AS voyage_id, any_value(v.T1) AS v1, any_value(v.T2) AS v2
@@ -411,7 +418,8 @@ SELECT y.record_id, y.vid, y.gear, y.date, y.landing_id, y.grain, y.whole, y.t_m
 FROM y LEFT JOIN v ON v.record_id = y.record_id",
       b,
       kinds,
-      voyage
+      voyage,
+      as.integer(.rb_own_records)
     )
   )
   w <- .rb_adopt(

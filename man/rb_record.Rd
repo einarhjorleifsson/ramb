@@ -27,8 +27,8 @@ default), \code{"operations"}, \code{"day"} or \code{"trip"}. The species caught
 catch.}
 
 \item{gears}{Which kind of gear each of your gears is, as in \code{\link[=rb_activity]{rb_activity()}}; and, if you have it, \code{set_max_min}, the
-minutes a setting usually takes, for records with no end of the setting. Without it the middle recorded setting of the
-gear is used, where there are 50.}
+minutes a setting usually takes, for records with no end of the setting. The vessel's own middle setting with the gear
+comes before it, where the vessel has recorded ten.}
 
 \item{abroad}{The \code{port_id} of ports whose landings are not in \code{landings}, such as those of other countries. A stop there
 ends what a later landing can have come from, for the catch may have been landed there. A landing with no \code{port_id}
@@ -64,8 +64,9 @@ A \code{"day"} takes only pings that no other record takes.
 }
 
 \code{record_basis} is \code{"recorded"} (both ends are the logbook's), \code{"derived"} (one end, and \code{duration_m}), \code{"synthesised"}
-(an end is the usual length for the gear, or it is the whole day), \code{"reconstructed"} (from the voyage), \code{"capped"} (cut
-where the vessel's next record begins, for it is busy with one at a time) or \code{"none"}.
+(an end is the usual length for that vessel and gear, or it is the whole day), \code{"reconstructed"} (from the voyage), \code{"capped"} (cut
+where the vessel's next record begins, for it is busy with one at a time) or \code{"none"}. The usual length is the middle one of
+the vessel's own records with the gear, where it has ten; else of every vessel's with the gear, where there are 50.
 
 \strong{You say which times yours are.} \code{t1} and \code{t2} are the start and end of setting, \code{t3} and \code{t4} of hauling. A trawler
 that logs two times may mean the tow (\code{t2}, \code{t3}) or the whole operation (\code{t1}, \code{t4}), and nothing here guesses which.

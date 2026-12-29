@@ -1,3 +1,18 @@
+# ramb 2026.12.29.12
+
+- `rb_activity()` uses the logged times that `rb_record()` puts on the pings (`phase`). In a logged tow, haul or jigging the
+  vessel is at that work where its speed is its fishing speed, or where the voyage read whole says so; in a logged setting it
+  is setting. Outside the logged times nothing changes, so a haul nobody logged is still found. `activity_basis` and
+  `fishing_basis` say `"record"` for these pings. A purse seine, which was always undecided, is fishing in its logged
+  operation.
+- `rb_activity()` finds a fishing speed for each vessel and gear, not for each vessel and kind of gear. A boat that tows a slow
+  trawl on some trips and a fast one on others had one speed for both, and was misread with one of them.
+  `fishing_range.parquet` has a column `gear`.
+- `rb_record()` and `rb_create_record_windows()`: the usual length of a haul, tow or setting, for a record with one time, is the
+  middle one of the vessel's own records with the gear, where it has at least ten; else of every vessel's with the gear, as
+  before. In Iceland's logbooks a boat's own is the nearer from ten records for lines, nets, seines and dredges, and as near
+  for trawls.
+
 # ramb 2026.12.29.11
 
 - `rb_record()`: longlines, nets and pots set on one voyage and hauled on another: the landing goes to the voyage that hauled

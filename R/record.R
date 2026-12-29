@@ -86,6 +86,10 @@ rb_limit_record_duration <- function(
   if (inherits(records, "tbl_lazy")) .rb_hold(out) else out
 }
 
+# How many records of its own a vessel needs with a gear before the usual length of its work is its own and not every
+# vessel's: from ten, its own is the nearer or as near for each kind of gear (Iceland, 2017 and 2019)
+.rb_own_records <- 10
+
 #' Create the time windows in which a vessel is busy with each logbook record
 #'
 #' One row per (record, phase). Towed gear: one `tow` window (`t2`-`t3`). Static gear: a `set` window from `t1`
@@ -111,7 +115,8 @@ rb_limit_record_duration <- function(
 #' "previous_event"`). Of two windows with the same start, the one that ends first is cut to nothing when the
 #' other may cut it (`w_end = w_start`; the row is kept); of two identical windows, the record with the higher
 #' key. The typical haul
-#' is the median recorded haul of the gear, used only where at least `min_hauls` are recorded.
+#' is the vessel's own median recorded haul with the gear, where it has at least ten; else that of every vessel with the
+#' gear, where at least `min_hauls` are recorded.
 #'
 #' With `trip`, a record that would get its whole day is placed by its trip instead: a span of time that holds the
 #' record, from `trip_start` to `trip_end`, such as its voyage from the track. Such records of a vessel on one trip
@@ -125,7 +130,8 @@ rb_limit_record_duration <- function(
 #'   `gear_class` (`towed`, `static` or `jigged`), `set_max_min` (the set length, minutes), `t1`-`t4`,
 #'   `duration_m` and `date`. `gear_class` and `set_max_min` come from the gear rules. Other columns are kept.
 #' @param key The columns that identify a record.
-#' @param min_hauls Recorded hauls a gear needs before its median haul is used.
+#' @param min_hauls Recorded hauls a gear needs, over all vessels, before its median haul is used for a vessel with
+#'   fewer than ten of its own.
 #' @param trip The columns of `records` that identify a record's trip, or `NULL` (the default): a record with no
 #'   usable time then gets its whole day. The trip may be a voyage of [rb_create_voyages()] that
 #'   [rb_link_trip_voyages()] linked to the record's trip.
@@ -235,7 +241,11 @@ rb_create_record_windows <- function(
   th AS (
     SELECT gear, median(epoch(t4 - t3) / 60.0) AS haul_min FROM b0
     WHERE gear_class = 'static' AND t3 IS NOT NULL AND t4 > t3 GROUP BY gear HAVING count(*) >= {min_hauls}),
-  b AS (SELECT b0.* EXCLUDE (date), date_trunc('day', b0.date) AS d, th.haul_min FROM b0 LEFT JOIN th USING (gear)),
+  th_own AS (
+    SELECT vid, gear, median(epoch(t4 - t3) / 60.0) AS haul_own FROM b0
+    WHERE gear_class = 'static' AND t3 IS NOT NULL AND t4 > t3 GROUP BY vid, gear HAVING count(*) >= {.rb_own_records}),
+  b AS (SELECT b0.* EXCLUDE (date), date_trunc('day', b0.date) AS d, coalesce(th_own.haul_own, th.haul_min) AS haul_min
+        FROM b0 LEFT JOIN th USING (gear) LEFT JOIN th_own ON th_own.vid = b0.vid AND th_own.gear = b0.gear),
   tow AS (
     SELECT *, 'tow' AS phase,
       CASE WHEN t2 IS NOT NULL AND t3 > t2 THEN t2

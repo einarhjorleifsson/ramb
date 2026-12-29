@@ -113,6 +113,53 @@ test_that("one end and a duration, or the usual length, make the other end", {
   expect_identical(unique(r$record_basis[r$record_id %in% 1]), "synthesised")
 })
 
+test_that("the usual length is the vessel's own with the gear, where it has ten records", {
+  p <- rbind(
+    sea("01 00:00", "28 00:00", 1),
+    sea("01 00:00", "28 00:00", 1, vid = 2)
+  )
+  # vessel 1 tows for two hours, and with another trawl for five; the others, sixty tows in all, for three
+  tow <- function(id, h, vid, gear, day = 86400 * 0.25 * (id %% 60)) {
+    log1(
+      id,
+      gear,
+      "02",
+      t2 = ts("02 00:00") + day,
+      t3 = ts("02 00:00") + day + 3600 * h,
+      vid = vid
+    )
+  }
+  known <- rbind(
+    tow(101:110, 2, 1, "OTB"),
+    tow(121:130, 5, 1, "OTT"),
+    tow(200:259, 3, 3, "OTB")
+  )
+  ask <- function(vid, gear, known) {
+    l <- log1(1, gear, "27", t2 = ts("27 08:00"), t3 = ts(NA), vid = vid)
+    as.numeric(diff(span(rb_record(p, rbind(l, known)), 1)), units = "mins") +
+      10
+  }
+  expect_equal(ask(1, "OTB", known), 120)
+  expect_equal(ask(1, "OTT", known), 300)
+  expect_equal(ask(2, "OTB", known), 180)
+  # nine of its own are too few: every vessel's
+  expect_equal(ask(1, "OTB", known[known$record_id != 101, ]), 180)
+  # the same for a haul with one time
+  haul <- function(id, h, vid) {
+    t <- ts("02 00:00") + 21600 * (id %% 60)
+    log1(id, "GNS", "02", t3 = t, t4 = t + 3600 * h, vid = vid)
+  }
+  l <- rbind(
+    log1(1:2, "GNS", "27", t3 = ts(NA), t4 = ts("27 12:00"), vid = 1:2),
+    haul(101:110, 1, 1),
+    haul(200:259, 4, 3)
+  )
+  r <- rb_record(p, l)
+  expect_equal(span(r, 1), ts(c("27 11:00", "27 11:50")))
+  expect_equal(span(r, 2), ts(c("27 08:00", "27 11:50")))
+  expect_identical(unique(r$record_basis[r$record_id %in% 1:2]), "synthesised")
+})
+
 test_that("a date alone takes its part of the voyage, and only what no other record takes", {
   p <- rbind(
     sea("01 06:00", "04 18:00", 1),
