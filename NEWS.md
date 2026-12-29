@@ -1,3 +1,9 @@
+# ramb 2026.12.29.10
+
+- `rb_record()`: a voyage that ended more than three days before a landing did not bring its catch, and a landing with no
+  other voyage is `"late"` in `landing_voyage.parquet`. Where a catch may wait longer, such as one frozen on board, give the
+  days in a column `max_days` of `landings`. A landing that a record names is never judged by the days.
+
 # ramb 2026.12.29.9
 
 - `rb_activity()` stopped ("'bw' is not positive") when a vessel told the same speed on every ping and there were other

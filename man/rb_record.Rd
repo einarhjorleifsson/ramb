@@ -22,7 +22,9 @@ to \code{t4}, \code{duration_m} (minutes), \code{landing_id}, and \code{grain}, 
 default), \code{"operations"}, \code{"day"} or \code{"trip"}. The species caught are not wanted here.}
 
 \item{landings}{The landings, a row for each: \code{landing_id}, \code{vid} and \code{date}, a day or a time, and where you have it
-\code{port_id}. Landings of one vessel and day are taken in the order of \code{landing_id}. Leave out those with no catch.}
+\code{port_id}, and \code{max_days}, the days there can be from a voyage's end to this landing (3 where it is empty or missing;
+\code{Inf} for no limit). Landings of one vessel and day are taken in the order of \code{landing_id}. Leave out those with no
+catch.}
 
 \item{gears}{Which kind of gear each of your gears is, as in \code{\link[=rb_activity]{rb_activity()}}; and, if you have it, \code{set_max_min}, the
 minutes a setting usually takes, for records with no end of the setting. Without it the middle recorded setting of the
@@ -71,8 +73,12 @@ that logs two times may mean the tow (\code{t2}, \code{t3}) or the whole operati
 \strong{The landing.} \code{landing_basis} is \code{"record"} where a logbook record says which landing it went to, and \code{"track"} where
 the landing is the vessel's next: it came from the voyages after the stop of the landing before, up to its own stop. A
 landing's stop is a voyage's end in the landing's port on its day; else any stop that day; else the last one before. In
-Iceland in 2017 and 2019 the rule alone found 95 and 93 \% of the voyages that the logbook ties to a landing. It needs the time of
+Iceland in 2017 and 2019 the rule alone found 94 and 93 \% of the voyages that the logbook ties to a landing. It needs the time of
 day in \code{date} for a vessel that lands and is out again on the same day: with the day alone it takes the later stop.
+
+A voyage that ended more than three days before the landing did not bring its catch: the vessel was more likely out
+again on a voyage the track lacks. Where a catch may wait longer, such as one frozen on board, give the days in
+\code{max_days}. A landing that a record names is never judged by the days.
 
 \strong{Where several claim a ping}, two date-only records on one day or two landings at one stop, the id is empty and
 \code{n_records} or \code{n_landings} says how many. The files behind the row have them all.

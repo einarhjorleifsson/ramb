@@ -29,8 +29,12 @@
 #' **The landing.** `landing_basis` is `"record"` where a logbook record says which landing it went to, and `"track"` where
 #' the landing is the vessel's next: it came from the voyages after the stop of the landing before, up to its own stop. A
 #' landing's stop is a voyage's end in the landing's port on its day; else any stop that day; else the last one before. In
-#' Iceland in 2017 and 2019 the rule alone found 95 and 93 % of the voyages that the logbook ties to a landing. It needs the time of
+#' Iceland in 2017 and 2019 the rule alone found 94 and 93 % of the voyages that the logbook ties to a landing. It needs the time of
 #' day in `date` for a vessel that lands and is out again on the same day: with the day alone it takes the later stop.
+#'
+#' A voyage that ended more than three days before the landing did not bring its catch: the vessel was more likely out
+#' again on a voyage the track lacks. Where a catch may wait longer, such as one frozen on board, give the days in
+#' `max_days`. A landing that a record names is never judged by the days.
 #'
 #' **Where several claim a ping**, two date-only records on one day or two landings at one stop, the id is empty and
 #' `n_records` or `n_landings` says how many. The files behind the row have them all.
@@ -41,7 +45,9 @@
 #'   to `t4`, `duration_m` (minutes), `landing_id`, and `grain`, what one record covers: `"operation"` (one tow or set, the
 #'   default), `"operations"`, `"day"` or `"trip"`. The species caught are not wanted here.
 #' @param landings The landings, a row for each: `landing_id`, `vid` and `date`, a day or a time, and where you have it
-#'   `port_id`. Landings of one vessel and day are taken in the order of `landing_id`. Leave out those with no catch.
+#'   `port_id`, and `max_days`, the days there can be from a voyage's end to this landing (3 where it is empty or missing;
+#'   `Inf` for no limit). Landings of one vessel and day are taken in the order of `landing_id`. Leave out those with no
+#'   catch.
 #' @param gears Which kind of gear each of your gears is, as in [rb_activity()]; and, if you have it, `set_max_min`, the
 #'   minutes a setting usually takes, for records with no end of the setting. Without it the middle recorded setting of the
 #'   gear is used, where there are 50.
@@ -507,6 +513,11 @@ LEFT JOIN t ON t.vid = b.vid LEFT JOIN w ON w.record_id = b.record_id",
   )
 }
 
+# Days from a voyage's end to its landing, at most, where the user gives none. Of the landings a logged haul goes to in
+# Iceland, 99.9 % of the fresh come within three days; by the rule alone the late ones were hundreds of times as many
+# (fishycode decision 470).
+.rb_landing_days <- 3
+
 # The landings' part: the voyages each came from. Gives the name of a temporary table with a row a voyage: how many
 # landings it went to, and which where it is one.
 .rb_record_landings <- function(con, landings, rec, voyage, abroad, save_to) {
@@ -554,34 +565,53 @@ WHERE i = 1 AND landing_id IS NOT NULL",
             "SELECT data_type FROM duckdb_columns() WHERE table_name = '%s' AND column_name = 'port_to'",
             stops
           )
-        )$data_type[1]
+        )$data_type[1],
+        max_days = "DOUBLE"
       )
     )
+    if (
+      DBI::dbGetQuery(
+        con,
+        sprintf("SELECT count(*) FILTER (max_days < 0) > 0 AS x FROM %s", l)
+      )$x
+    ) {
+      rlang::abort(
+        "`max_days` in `landings` must be 0 or more.",
+        call = rlang::caller_env()
+      )
+    }
     span <- .rb_register(con, .rb_record_spans(con, l, stops, abroad))
     none <- if (is.null(logged)) {
       "SELECT NULL AS landing_id, NULL AS vid, NULL AS voyage_id WHERE FALSE"
     } else {
       sprintf("SELECT landing_id, vid, voyage_id FROM %s", logged)
     }
-    # a landing whose every voyage is another's by the logbook (a catch landed in two places) shares them
+    # `s` is what the rule alone gives, `r` what is left of it within the days allowed. A landing whose every voyage is
+    # another's by the logbook (a catch landed in two places) shares them
     link <- .rb_temp_table(
       con,
       sprintf(
         "
 WITH g AS (%1$s),
-r AS (SELECT l.landing_id, v.vid, v.voyage_id, s.stop, s.first, v.T2
+s AS (SELECT l.landing_id, v.vid, v.voyage_id, s.stop, s.first,
+             date_diff('day', v.T2, l.date) <= coalesce(l.max_days, %5$s) AS in_time
       FROM %2$s s JOIN (SELECT *, row_number() OVER (ORDER BY landing_id) AS rb_l FROM %3$s) l ON l.rb_l = s.rb_l
       JOIN %4$s v ON v.vid = l.vid AND v.k > s.k0 AND v.k <= s.k1),
+r AS (SELECT * FROM s WHERE in_time),
 a AS (SELECT landing_id, vid, voyage_id, 'record' AS basis, FALSE AS shared FROM g
       UNION ALL
       SELECT landing_id, vid, voyage_id, 'track', FALSE FROM r ANTI JOIN g USING (vid, voyage_id)),
 u AS (SELECT * FROM a UNION ALL
       SELECT landing_id, vid, voyage_id, 'track', TRUE FROM r ANTI JOIN a USING (landing_id))
-SELECT u.*, r.stop, r.first FROM u LEFT JOIN r USING (landing_id, vid, voyage_id)",
+SELECT landing_id, vid, voyage_id, u.basis, u.shared, s.stop, s.first
+FROM (SELECT * FROM u UNION ALL
+      SELECT landing_id, NULL, NULL, 'late', NULL FROM (SELECT DISTINCT landing_id FROM s) ANTI JOIN u USING (landing_id)) u
+LEFT JOIN s USING (landing_id, vid, voyage_id)",
         none,
         span,
         l,
-        stops
+        stops,
+        .rb_landing_days
       )
     )
     .rb_save(
@@ -590,8 +620,8 @@ SELECT u.*, r.stop, r.first FROM u LEFT JOIN r USING (landing_id, vid, voyage_id
         dplyr::sql(sprintf(
           "
 SELECT coalesce(l.landing_id, u.landing_id) AS landing_id, coalesce(l.vid, u.vid) AS vid, l.date, u.voyage_id,
-       coalesce(u.basis, 'none') AS landing_basis,
-       CASE WHEN u.basis IS NOT NULL THEN NULL WHEN l.vid IS NULL THEN 'no_vessel'
+       CASE WHEN u.voyage_id IS NULL THEN 'none' ELSE u.basis END AS landing_basis,
+       CASE WHEN u.voyage_id IS NOT NULL THEN NULL WHEN u.basis = 'late' THEN 'late' WHEN l.vid IS NULL THEN 'no_vessel'
             WHEN l.vid NOT IN (SELECT vid FROM %3$s) THEN 'no_track' ELSE 'no_voyage' END AS reason,
        u.shared, u.stop, u.first, date_diff('day', v.T2, l.date) AS days_after
 FROM %1$s l FULL JOIN %2$s u ON u.landing_id = l.landing_id
@@ -606,7 +636,7 @@ LEFT JOIN %3$s v ON v.vid = u.vid AND v.voyage_id = u.voyage_id",
       con,
       order = c("vid", "date", "landing_id", "voyage_id")
     )
-    link <- sprintf("SELECT * FROM %s", link)
+    link <- sprintf("SELECT * FROM %s WHERE voyage_id IS NOT NULL", link)
   }
   .rb_temp_table(
     con,

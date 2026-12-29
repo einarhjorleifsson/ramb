@@ -211,6 +211,50 @@ test_that("a landing came from the voyages since the landing before", {
   )
 })
 
+test_that("a voyage that ended too long before the landing did not bring its catch", {
+  p <- rbind(
+    sea("01 06:00", "01 18:00", 1),
+    sea("02 06:00", "02 18:00", 2),
+    sea("03 06:00", "03 18:00", 3),
+    sea("10 06:00", "10 18:00", 4)
+  )
+  L <- data.frame(
+    landing_id = 11:13,
+    vid = 1,
+    date = as.Date(ts(c("01", "06", "20"))),
+    port_id = 7
+  )
+  dir <- withr::local_tempdir()
+  got <- function(..., days) {
+    if (!missing(days)) {
+      L$max_days <- days
+    }
+    r <- rb_record(p, ..., landings = L, save_to = dir)
+    unname(vapply(split(r, r$voyage_id), function(x) x$landing_id[1], 0L))
+  }
+  # each voyage is judged by its own end: four days before landing 12, three days, and ten before landing 13
+  expect_equal(got(), c(11, NA, 12, NA))
+  v <- as.data.frame(rb_read_parquet(file.path(dir, "landing_voyage.parquet")))
+  expect_equal(v$landing_id, 11:13)
+  expect_equal(v$reason, c(NA, NA, "late"))
+  expect_equal(v$landing_basis, c("track", "track", "none"))
+  # the days a landing is given are its own; an empty one is the usual
+  expect_equal(got(days = c(NA, NA, 10)), c(11, NA, 12, 13))
+  expect_equal(got(days = c(0L, 4L, 9L)), c(11, 12, 12, NA))
+  expect_equal(got(days = Inf), c(11, 12, 12, 13))
+  expect_equal(got(days = NA), c(11, NA, 12, NA))
+  expect_error(got(days = -1), "max_days")
+  # a landing that a record names is not judged by the days
+  b <- log1(
+    1,
+    date = "10",
+    t2 = ts("10 08:00"),
+    t3 = ts("10 10:00"),
+    landing_id = 13L
+  )
+  expect_equal(got(logbook = b), c(11, NA, 12, 13))
+})
+
 test_that("the landing a record names comes before the track", {
   p <- rbind(
     sea("01 06:00", "01 18:00", 1),
