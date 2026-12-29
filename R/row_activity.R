@@ -21,22 +21,31 @@
 #'
 #' `activity_basis` says what answered:
 #'
-#' * `"voyage"`: the voyage read whole, for trawls, dredges, demersal seines and longlines. The parts have an order, such as
-#'   that a trawl is set, then towed, then hauled, and a part is seldom very short. For longlines and seines the shape of the
-#'   track speaks too;
-#' * `"speed"`: the vessel's fishing speed alone, for nets, pots, jigs and other gear, where it did better. A net's setting is
-#'   known by its place, where the vessel hauls hours or days later;
+#' * `"voyage"`: the voyage read whole, for trawls, dredges, demersal seines, longlines and nets. The parts have an order,
+#'   such as that a trawl is set, then towed, then hauled, and a part is seldom very short. For longlines and seines the
+#'   shape of the track speaks too, and a net's setting is known by its place, where the vessel hauls hours or days later;
+#' * `"speed"`: the vessel's fishing speed alone, for pots, jigs and other gear;
 #' * `"none"`: undecided. The gear is not known, or is one that no method here can read (a purse seine), or the ping has no
 #'   speed.
 #'
 #' `fishing_basis` says the same, or `"in_port"`, or `"given"` where the pings came with an answer of the user's own.
 #'
 #' @section How sure is it:
-#' Held against a national fleet's logged times, two years, the hours missed and added were 7 to 14 % of the logged hours for
-#' bottom trawls, 21 to 28 % for longlines, about a third for dredges and midwater trawls, and 23 to 43 % for nets. For
-#' demersal seines they were nearly as many as the logged hours. Some of it is the logbook's: it may enter the working day
-#' and not the hauling, or stop before the ropes are in. With a ping an hour or less often the short parts fall between the
-#' pings.
+#' Not equally for every gear, and logged or measured times are better wherever there are any. Held against a national
+#' fleet's logged times, two years, up to twelve boats a gear and year, the hours called fishing were:
+#'
+#' * **bottom trawls**: 106 to 108 % of the logged, and 4 to 5 % of all hours at sea wrong. Good enough to fill the gaps
+#'   of a logbook;
+#' * **longlines**: 115 %, and 8 % of the hours at sea wrong. Usable, a little too much;
+#' * **midwater trawls**: 131 %. Most of what is too much lies far from any logged haul. Do not trust the hours alone;
+#' * **dredges**: 128 %. The boats go as fast between the hauls as in them, which no speed can part. Do not trust the hours
+#'   alone;
+#' * **demersal seines**: 164 %. Much of it is what the logbook means: its times leave out half of the setting and the
+#'   hauling in of the ropes. Do not trust the hours alone;
+#' * **nets**: a logbook that enters the working day cannot judge them. On public tracks with the hauling noted on board or
+#'   by observers, most of them of nets, 10 % of the pings were wrong in Italy, 16 % in Madagascar and 19 % in Denmark.
+#'
+#' With a ping an hour or less often the short parts fall between the pings.
 #'
 #' @param pings The pings from [rb_voyage()]: a data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat`, `speed`
 #'   (knots), `voyage_id` and `gear`. If they have a column `fishing`, its answers are kept and only the empty ones filled.
@@ -196,7 +205,7 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
   "purse",
   "other"
 )
-.rb_kinds_whole <- c("trawl", "pelagic", "dredge", "seine", "line")
+.rb_kinds_whole <- c("trawl", "pelagic", "dredge", "seine", "line", "nets")
 .rb_kinds_towed <- c("trawl", "pelagic", "dredge")
 
 # ICES gear codes, by the kind of gear

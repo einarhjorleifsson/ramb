@@ -10,8 +10,8 @@
 # what the table says, and for each voyage the length is taken under which its track is most likely. The most likely
 # sequence of parts is then found for the whole voyage at once, in continuous time: the pings need not be evenly spaced.
 #
-# Left behind in fishymodel: a user's own lengths and speed range, and its reading of nets, pots and other gear, for which
-# the boat's own speeds alone did better (.rb_read_by_speed()).
+# Left behind in fishymodel: a user's own lengths and speed range, and its reading of pots and other gear, which are read by
+# the boat's own speeds alone (.rb_read_by_speed()): on pot boats abroad neither was clearly the better.
 #
 # Drafted with AI assistance (Claude); not yet checked by a person.
 
@@ -95,6 +95,20 @@
     )
     work <- "hauling"
     kn <- c(9, 1.5)
+  } else if (kind == "nets") {
+    # hauling alone; the setting is named afterwards, by its place
+    parts <- rbind(
+      outside(60, 15, 60),
+      part("hauling", "hauling", "work", 60, 2, starts = TRUE)
+    )
+    shares <- rbind(
+      c(0, .3, .2, .5),
+      c(.4, 0, .1, .5),
+      c(.4, .2, 0, .4),
+      c(.5, .3, .2, 0)
+    )
+    work <- "hauling"
+    kn <- c(8, 1)
   } else {
     # a trawl or a dredge: shooting is a step above the tow, and hauling back is slower than it
     m <- if (kind == "dredge") c(4, 40, 5) else c(12, 200, 18)
@@ -265,6 +279,13 @@
     cruise <- run
   }
   p$kn <- .rb_vp_place_speed(p$speed, work, cruise)
+  # a boat that hauls its nets while it lies still cannot be told from one that only lies: one part for both
+  if (gear == "nets" && work < .4) {
+    keep <- p$part != "lying"
+    p$sd[p$part == table$work] <- 1
+    p <- p[keep, ]
+    follows <- follows[keep, keep] / rowSums(follows[keep, keep])
+  }
   # the setting's speed as the boat shows it over ground where it hauls later, where there is enough of it to see
   if (gear == "line" && length(near) > 1) {
     seen <- near < 200 & d$speed > 3.5 & d$speed < 10
@@ -365,15 +386,33 @@
       start
     )
   }
+  part <- p$part[sub[path + 1]]
+  word <- p$word[sub[path + 1]]
+  operation <- p$operation[sub[path + 1]]
+  # a net's setting is named by its place, most often on an earlier voyage than the hauling, which stays as read: at speed,
+  # within 300 metres of where the boat hauls 4 to 120 hours later (fishycode decision 454). Where pings are dense, by the
+  # majority over five minutes either side, so that a single ping does not make a setting
+  if (gear == "nets") {
+    work <- part == "hauling"
+    fits <- !work &
+      d$speed >= 3.5 &
+      .rb_vp_to_later_haul(d, work, hours = 120, after = 4) < 300
+    from <- findInterval(d$e - 300.5, d$e)
+    to <- findInterval(d$e + 300, d$e)
+    n <- c(0, cumsum(fits))
+    set <- !work & (n[to + 1] - n[from + 1]) / (to - from) >= .5
+    part[set] <- word[set] <- "setting"
+    operation[set] <- TRUE
+  }
   list(
-    part = p$part[sub[path + 1]],
-    word = p$word[sub[path + 1]],
-    operation = p$operation[sub[path + 1]],
+    part = part,
+    word = word,
+    operation = operation,
     kn = c(cruising = p$kn[1], work = p$kn[p$part == table$work])
   )
 }
 
-# What the shape of a boat's own track says of the gear: used by .rb_read_voyages() and .rb_read_by_speed(). `d` is one vessel in
+# What the shape of a boat's own track says of the gear: used by .rb_read_voyages(). `d` is one vessel in
 # time order: voyage_id (whole numbers), e (seconds), speed (knots), lon, lat.
 
 # metres east and north, near enough for the distance between pings of one vessel
@@ -480,25 +519,14 @@
 # neighbouring pings see the same shape and are not separate witnesses, so each counts for less than one
 .rb_vp_witness_weight <- .5
 
-# A gear whose work the boat's own speeds tell better than the whole voyage does: nets, pots, jigs and the rest. `d$smooth`
-# is the speed over ten minutes either side, `range` the vessel's own. A net's setting is named by its place: at speed,
-# within 300 metres of where the boat hauls 4 to 120 hours later, on this voyage or a later one; by the majority over five
-# minutes either side, so that a single ping does not make a setting (fishycode decision 454).
+# Pots, jigs and other gear, by the vessel's fishing speed alone. `d$smooth` is the speed over ten minutes either side.
 .rb_read_by_speed <- function(d, gear, range) {
   work <- d$smooth >= range[1] & d$smooth <= range[2]
   word <- ifelse(work, if (gear == "jig") "jigging" else "hauling", "steaming")
-  if (gear == "nets") {
-    near <- .rb_vp_to_later_haul(d, work, hours = 120, after = 4)
-    fits <- !work & d$speed >= 3.5 & near < 300
-    from <- findInterval(d$e - 300.5, d$e)
-    to <- findInterval(d$e + 300, d$e)
-    n <- c(0, cumsum(fits))
-    word[!work & (n[to + 1] - n[from + 1]) / (to - from) >= .5] <- "setting"
-  }
   list(
     part = word,
     word = word,
-    operation = word != "steaming",
+    operation = work,
     kn = c(cruising = NA, work = NA)
   )
 }

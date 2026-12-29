@@ -179,10 +179,12 @@ test_that("a line is set where it is hauled, and nets likewise a day later", {
   n <- rb_activity(cbind(rbind(set, haul), vid = 1, lat = 0, gear = "GNS"))
   expect_gt(mean(n$activity[1:40] == "setting"), .9)
   expect_gt(mean(n$activity[121 + 70:350] == "hauling"), .9)
-  expect_true(all(n$activity_basis == "speed"))
+  expect_true(all(n$activity_basis == "voyage"))
+  expect_true(all(n$section[1:40] == "operation"))
   j <- rb_activity(transform(cbind(haul, vid = 1, lat = 0), gear = "LHM"))
   expect_setequal(j$activity, c("jigging", "steaming"))
   expect_identical(j$fishing, j$activity == "jigging")
+  expect_true(all(j$activity_basis == "speed"))
 })
 
 test_that("a boat that shows no fishing speed takes the others', and the folder holds the speeds", {

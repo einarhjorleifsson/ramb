@@ -1,3 +1,8 @@
+# ramb 2026.12.29.4
+
+- `rb_activity()` reads nets by the voyage read whole, as the package fishymodel does, and no longer by the vessel's speeds
+  alone: better on hauls seen from on board. Its help says by gear how far the hours can be trusted.
+
 # ramb 2026.12.29.3
 
 - `rb_activity()`, the activity row of the flow diagram: a word for what the vessel does (steaming, waiting, setting,
