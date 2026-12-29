@@ -12,8 +12,10 @@
 #' **The section** is `"outbound"`, `"operation"`, `"between"` (two operations), `"homebound"`, or `"no operation"` for a
 #' voyage in which none was found.
 #'
-#' **Fishing** is towing for a trawl or a dredge, towing and hauling for a demersal seine, hauling for a longline, nets and
-#' pots, and jigging. Setting never is.
+#' **Fishing** is towing for a trawl or a dredge, hauling for a longline, nets and pots, and jigging. For a demersal seine
+#' it is from the middle of the setting, when the net goes out, until the ropes are closed (`"towing"`), which is what the
+#' logbook it was held against records; hauling the ropes in is not. Some logbooks count a seine's whole operation: for
+#' those, take the words in `activity`. Otherwise setting is never fishing.
 #'
 #' **No speed is asked for.** Each vessel's fishing speed comes from its own speeds with that gear
 #' ([rb_create_fishing_ranges()]). A vessel with too few pings to show one, or whose own is far below that of the others
@@ -41,8 +43,8 @@
 #'   of what is too much is searching at the speed of the tow, far from any logged haul. Do not trust the hours alone;
 #' * **dredges**: 128 %. The boats go as fast between the hauls as in them, which no speed can part. Do not trust the hours
 #'   alone;
-#' * **demersal seines**: 164 %. Much of it is what the logbook means: its times leave out half of the setting and the
-#'   hauling in of the ropes. Do not trust the hours alone;
+#' * **demersal seines**: 99 to 113 %, and 20 to 22 % of the hours at sea wrong (2016, 2018 and 2023, 30 boats a year). The
+#'   sum is near, but which hours they are is often wrong;
 #' * **nets**: a logbook that enters the working day cannot judge them. On public tracks with the hauling noted on board or
 #'   by observers, most of them of nets, 10 % of the pings were wrong in Italy, 16 % in Madagascar and 19 % in Denmark.
 #'
@@ -380,6 +382,13 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
   g
 }
 
+# A seine's net goes out half-way through the laying of the ropes: the second half, by time, of each setting
+.rb_net_is_out <- function(voyage, e, setting) {
+  run <- dplyr::consecutive_id(voyage, setting)
+  half <- (stats::ave(e, run, FUN = min) + stats::ave(e, run, FUN = max)) / 2
+  setting & e >= half
+}
+
 # Every vessel read, some at a time, the answers in a table of their own: vid, time, activity, section, fishing, basis
 .rb_activity_read <- function(con, x, groups, batch = 5e5) {
   kn <- data.frame(
@@ -434,8 +443,10 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
           c(
             "jigging",
             if (g$rb_kind %in% c(.rb_kinds_towed, "seine")) "towing",
-            if (!g$rb_kind %in% .rb_kinds_towed) "hauling"
-          ),
+            if (!g$rb_kind %in% c(.rb_kinds_towed, "seine")) "hauling"
+          ) |
+          (g$rb_kind == "seine" &
+            .rb_net_is_out(one$voyage_id, one$e, r$word == "setting")),
         basis = if (whole) "voyage" else "speed"
       )
     })

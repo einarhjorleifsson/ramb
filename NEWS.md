@@ -1,4 +1,11 @@
 
+# ramb 2026.12.29.8
+
+- `rb_activity()`: a demersal seine's `fishing` is from the middle of the setting, when the net goes out, until the ropes
+  are closed. Until now it was the closing and the hauling in. The words in `activity` are as before. It is the stretch the
+  logbook it is held against records: the hours at sea read wrongly there fell from 28-30 to 20-22 %. Against another
+  fleet's reports, which count the whole operation, they rose from 22 to 23 %.
+
 # ramb 2026.12.29.7
 
 - `rb_activity()` reads the midwater trawl by a table of its own: shot more slowly than it is towed, about 90 minutes in

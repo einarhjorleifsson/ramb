@@ -38,8 +38,10 @@ ping. Searching has no word of its own: where a midwater trawler is read as sear
 \strong{The section} is \code{"outbound"}, \code{"operation"}, \code{"between"} (two operations), \code{"homebound"}, or \code{"no operation"} for a
 voyage in which none was found.
 
-\strong{Fishing} is towing for a trawl or a dredge, towing and hauling for a demersal seine, hauling for a longline, nets and
-pots, and jigging. Setting never is.
+\strong{Fishing} is towing for a trawl or a dredge, hauling for a longline, nets and pots, and jigging. For a demersal seine
+it is from the middle of the setting, when the net goes out, until the ropes are closed (\code{"towing"}), which is what the
+logbook it was held against records; hauling the ropes in is not. Some logbooks count a seine's whole operation: for
+those, take the words in \code{activity}. Otherwise setting is never fishing.
 
 \strong{No speed is asked for.} Each vessel's fishing speed comes from its own speeds with that gear
 (\code{\link[=rb_create_fishing_ranges]{rb_create_fishing_ranges()}}). A vessel with too few pings to show one, or whose own is far below that of the others
@@ -69,8 +71,8 @@ of a logbook;
 of what is too much is searching at the speed of the tow, far from any logged haul. Do not trust the hours alone;
 \item \strong{dredges}: 128 \%. The boats go as fast between the hauls as in them, which no speed can part. Do not trust the hours
 alone;
-\item \strong{demersal seines}: 164 \%. Much of it is what the logbook means: its times leave out half of the setting and the
-hauling in of the ropes. Do not trust the hours alone;
+\item \strong{demersal seines}: 99 to 113 \%, and 20 to 22 \% of the hours at sea wrong (2016, 2018 and 2023, 30 boats a year). The
+sum is near, but which hours they are is often wrong;
 \item \strong{nets}: a logbook that enters the working day cannot judge them. On public tracks with the hauling noted on board or
 by observers, most of them of nets, 10 \% of the pings were wrong in Italy, 16 \% in Madagascar and 19 \% in Denmark.
 }

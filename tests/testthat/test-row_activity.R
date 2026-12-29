@@ -100,6 +100,21 @@ test_that("a midwater trawler searching as fast as it tows is not fishing", {
   expect_lt(mean(r$fishing[truth == "searching"]), .05)
 })
 
+test_that("a seine fishes from when its net goes out until the ropes are closed", {
+  e <- 60 * c(0:9, 20)
+  setting <- c(FALSE, rep(TRUE, 5), FALSE, TRUE, TRUE, FALSE, TRUE)
+  # by time and not by pings, each setting for itself, and a setting of one ping whole
+  expect_equal(
+    which(.rb_net_is_out(rep(1, 11), e, setting)),
+    c(4, 5, 6, 9, 11)
+  )
+  expect_equal(which(.rb_net_is_out(c(1, 1, 2, 2), 1:4, rep(TRUE, 4))), c(2, 4))
+  d <- mk_voyage(3, gear = "SDN")
+  r <- rb_activity(d)
+  expect_true(all(r$fishing[r$activity == "towing"]))
+  expect_false(any(r$fishing[r$activity %in% c("hauling", "steaming", "waiting")]))
+})
+
 test_that("flagged pings, port, no speed, no gear and an answer given are each told apart", {
   d <- mk_voyage(1)
   d$ping_flag <- NA_character_
