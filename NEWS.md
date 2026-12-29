@@ -1,3 +1,8 @@
+# ramb 2026.12.29.9
+
+- `rb_activity()` stopped ("'bw' is not positive") when a vessel told the same speed on every ping and there were other
+  vessels with its gear. Such a speed is not the boat's own, so it is read with the usual speeds of the gear. No other
+  vessel's answer changes.
 
 # ramb 2026.12.29.8
 

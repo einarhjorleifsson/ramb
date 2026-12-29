@@ -347,3 +347,24 @@ test_that("the model's parts hold together", {
     )
   )
 })
+
+test_that("a vessel whose pings all tell one speed does not stop the others", {
+  set.seed(1)
+  n <- 300
+  own <- rep(c(9, 4.5, 3, 1.2, 9), c(60, 10, 120, 12, 98)) * exp(stats::rnorm(n, 0, 0.08))
+  one <- function(vid, speed, gear) {
+    data.frame(
+      vid = vid, time = as.POSIXct("2024-06-01", tz = "UTC") + 300 * seq_len(n), lon = -20 + 0.001 * seq_len(n), lat = 64,
+      speed = speed, voyage_id = 1, gear = gear
+    )
+  }
+  for (gear in c("OTB", "OTM", "DRB", "SDN", "LLS", "GNS", "FPO", "LHM")) {
+    good <- one(2, own, gear)
+    alone <- rb_activity(good)
+    for (told in c(0, 0.97, 3)) {
+      both <- rb_activity(rbind(one(1, told, gear), good))
+      expect_equal(nrow(both), 2 * n)
+      expect_identical(both$activity[both$vid == 2], alone$activity)
+    }
+  }
+})

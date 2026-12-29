@@ -190,7 +190,12 @@
 # only the slope of the work's own peak
 .rb_vp_own_speed <- function(kn, lo, hi, peak = FALSE) {
   v <- log(kn[kn > .05])
-  if (length(v) < 50 || !any(v > log(lo) & v < log(hi))) {
+  # one speed on every ping is a transmitter that tells none, not a boat's own speed
+  if (
+    length(v) < 50 ||
+      diff(range(v)) == 0 ||
+      !any(v > log(lo) & v < log(hi))
+  ) {
     return(c(kn = NA, sd = NA))
   }
   d <- stats::density(v, bw = .9 * stats::sd(v) * length(v)^-.2, n = 2048)
