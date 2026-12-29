@@ -109,6 +109,35 @@
     )
     work <- "hauling"
     kn <- c(8, 1)
+  } else if (kind == "pelagic") {
+    # a midwater trawl is shot more slowly than it is towed, and is long in hauling. The boat searches for fish as fast as
+    # it tows, but less steadily, and with no hauling after it (fishycode decision 472)
+    parts <- rbind(
+      outside(90, 20, 60),
+      part("shooting", "setting", "a little below the work", 30, 2),
+      part("towing", "towing", "work", 200, 2),
+      part("hauling", "hauling", "below the work", 90, 3),
+      part(
+        "searching",
+        "steaming",
+        "work",
+        60,
+        starts = TRUE,
+        operation = FALSE
+      )
+    )
+    shares <- rbind(
+      c(0, .3, .1, .6, 0, 0, .3),
+      c(.4, 0, .1, .5, 0, 0, 0),
+      c(.4, .3, 0, .3, 0, 0, .3),
+      c(0, 0, 0, 0, 1, 0, 0),
+      c(0, 0, 0, 0, 0, 1, 0),
+      c(.25, .2, .1, .45, 0, 0, .2),
+      c(.4, 0, .1, .5, 0, 0, 0)
+    )
+    shares <- shares / rowSums(shares)
+    work <- "towing"
+    kn <- c(11, 3.7)
   } else {
     # a trawl or a dredge: shooting is a step above the tow, and hauling back is slower than it
     m <- if (kind == "dredge") c(4, 40, 5) else c(12, 200, 18)
@@ -127,7 +156,7 @@
       c(.25, .2, .1, .45, 0, 0)
     )
     work <- "towing"
-    kn <- c(if (kind == "pelagic") 11 else 10, if (kind == "dredge") 2 else 3.7)
+    kn <- c(10, if (kind == "dredge") 2 else 3.7)
   }
   dimnames(shares) <- list(parts$part, parts$part)
   list(
@@ -150,6 +179,7 @@
     between = up(1 / 2),
     `above the work` = up(1 / 3),
     work = work,
+    `a little below the work` = .75 * work,
     `below the work` = work / 2,
     `hardly moving` = work / 4
   )[word])
@@ -314,6 +344,16 @@
     numeric(length(lv))
   )
   E <- matrix(E, ncol = nrow(p))
+  # with towed gear a boat that lies as good as still is lying, however still: no other part goes slower. Without this a
+  # speed of 0 fits no part, and the order alone decides
+  if (gear %in% c("trawl", "pelagic", "dredge")) {
+    s <- which(p$part == "lying")
+    E[, s] <- log(
+      .98 *
+        stats::dnorm(pmax(lv, log(p$kn[s])), log(p$kn[s]), p$sd[s]) +
+        .02 * stats::dunif(lv, log(.05), log(25))
+    )
+  }
   if (length(near) > 1) {
     lr <- .rb_vp_witness_weight *
       log(

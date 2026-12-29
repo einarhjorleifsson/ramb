@@ -33,7 +33,7 @@ lies in, and whether it is fishing.
 \details{
 \strong{The words}, the same for every gear: \code{"steaming"}, \code{"waiting"}, \code{"setting"}, \code{"towing"}, \code{"hauling"} and \code{"jigging"}.
 They say what the vessel does. What the gear does while the vessel is away, soaking, belongs to the set and not to a
-ping. Searching cannot be told from steaming here.
+ping. Searching has no word of its own: where a midwater trawler is read as searching, the word is \code{"steaming"}.
 
 \strong{The section} is \code{"outbound"}, \code{"operation"}, \code{"between"} (two operations), \code{"homebound"}, or \code{"no operation"} for a
 voyage in which none was found.
@@ -65,7 +65,8 @@ fleet's logged times, two years, up to twelve boats a gear and year, the hours c
 \item \strong{bottom trawls}: 106 to 108 \% of the logged, and 4 to 5 \% of all hours at sea wrong. Good enough to fill the gaps
 of a logbook;
 \item \strong{longlines}: 115 \%, and 8 \% of the hours at sea wrong. Usable, a little too much;
-\item \strong{midwater trawls}: 131 \%. Most of what is too much lies far from any logged haul. Do not trust the hours alone;
+\item \strong{midwater trawls}: 113 to 129 \%, and 9 to 11 \% of the hours at sea wrong (2016 and 2023, up to 30 boats a year). Most
+of what is too much is searching at the speed of the tow, far from any logged haul. Do not trust the hours alone;
 \item \strong{dredges}: 128 \%. The boats go as fast between the hauls as in them, which no speed can part. Do not trust the hours
 alone;
 \item \strong{demersal seines}: 164 \%. Much of it is what the logbook means: its times leave out half of the setting and the

@@ -69,6 +69,37 @@ test_that("short tows and long ones are both found, by the same boat, and no spe
   expect_false(any(c("speed", "range") %in% names(formals(rb_activity))))
 })
 
+test_that("a trawler lying at a speed of 0 is waiting, not towing", {
+  d <- mk_voyage(2)
+  e <- which(d$truth == "towing")[120] # the end of the first tow: the boat then lies for six hours
+  lying <- d[rep(e, 360), ]
+  lying$speed <- 0
+  lying$truth <- "waiting"
+  d <- rbind(d[1:e, ], lying, d[-(1:e), ])
+  d$time <- d$time[1] + 60 * (seq_len(nrow(d)) - 1)
+  r <- rb_activity(d)
+  expect_gt(mean(r$activity[d$truth == "waiting"] == "waiting"), .95)
+})
+
+test_that("a midwater trawler searching as fast as it tows is not fishing", {
+  min <- c(60, 240, 30, 180, 90, 60)
+  kn <- rep(c(11, 4, 3, 4, 2, 11), min)
+  steady <- rep(c(.08, .35, .3, .05, .3, .08), min)
+  truth <- rep(c("away", "searching", "shot", "tow", "hauled", "home"), min)
+  d <- data.frame(
+    vid = 1L,
+    voyage_id = 1L,
+    gear = "OTM",
+    time = as.POSIXct("2024-06-01", tz = "UTC") + 60 * seq_along(kn),
+    speed = withr::with_seed(1, kn * exp(rnorm(length(kn), 0, steady)))
+  )
+  d$lon <- -20 + cumsum(d$speed) / 60 / 26.3
+  d$lat <- 64
+  r <- rb_activity(d)
+  expect_gt(mean(r$fishing[truth == "tow"]), .95)
+  expect_lt(mean(r$fishing[truth == "searching"]), .05)
+})
+
 test_that("flagged pings, port, no speed, no gear and an answer given are each told apart", {
   d <- mk_voyage(1)
   d$ping_flag <- NA_character_

@@ -1,3 +1,12 @@
+
+# ramb 2026.12.29.7
+
+- `rb_activity()` reads the midwater trawl by a table of its own: shot more slowly than it is towed, about 90 minutes in
+  hauling, and with a searching part, as fast as the tow but less steady. Against a national fleet's logged times the hours
+  at sea read wrongly fell from 11.4 to 8.6 % in 2023 and from 12.5 to 10.9 % in 2016, and on another fleet's reports from
+  7.4 to 6.8 %.
+- `rb_activity()`: a vessel with towed gear lying at a speed of 0 is waiting. It could be read as towing, since a speed of 0
+  fitted no part of the voyage.
 # ramb 2026.12.29.6
 
 - `rb_gear()`, the gear row of the flow diagram: the gear of each ping at sea, from its logbook record, the other records of
