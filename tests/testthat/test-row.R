@@ -446,3 +446,57 @@ test_that("the rows leave nothing on the connection, and a lazy rb_port() one ta
   rb_port(d, P)
   expect_equal(nrow(dplyr::collect(lazy)), nrow(d))
 })
+
+test_that("rb_effort() is rb_add_effort() within the voyage, with the engine power of the year", {
+  d <- row_trip()
+  d$i <- seq_len(nrow(d))
+  r <- rb_voyage(rb_port(d, row_ports()))
+  e <- rb_effort(r, data.frame(vid = 1L, kw = 100))
+  sea <- !is.na(r$voyage_id)
+  a <- rb_add_effort(r[sea, ], by = "voyage_id")
+  expect_equal(e$hours[sea], a$hours)
+  expect_equal(e$interval_flag[sea], a$interval_flag)
+  expect_equal(e$kw_hours, e$hours * 100)
+  # no time runs across the edge of a port call: each voyage and each call has one ping with none
+  expect_equal(sum(e$interval_flag %in% "edge"), 5)
+  expect_equal(
+    back(rb_effort(as_lazy(r), as_lazy(data.frame(vid = 1L, kw = 100)))),
+    e
+  )
+  # by year, across New Year; a year not told has no engine power
+  y <- data.frame(vid = 1L, time = utc("2023-12-31 22:00") + 3600 * 0:4)
+  k <- rb_effort(y, data.frame(vid = 1L, year = 2023:2024, kw = c(10, 20)))
+  expect_equal(k$kw_hours, c(10, 10, 20, 20, NA))
+  k <- rb_effort(y, data.frame(vid = 1L, year = 2023L, kw = 10))
+  expect_equal(k$kw_hours, c(10, 10, NA, NA, NA))
+  expect_equal(k$hours, c(1, 1, 1, 1, NA))
+})
+
+test_that("rb_effort() skips the flagged pings, caps a silence, and gives the area only for a width", {
+  d <- row_track(c(0, 1, 2, 3, 10), -20)
+  d$ping_flag <- c(NA, "impossible", NA, NA, NA)
+  e <- rb_effort(d)
+  expect_equal(e$hours, c(2, NA, 1, 2, NA))
+  expect_equal(e$interval_flag, c(NA, NA, NA, "capped", "edge"))
+  expect_equal(e$effort_basis, c("derived", NA, "derived", "derived", "none"))
+  expect_true(all(is.na(e$kw_hours)))
+  expect_false("pressure" %in% names(e))
+  expect_equal(rb_effort(d, max_interval_s = Inf)$hours[4], 7)
+  d$width <- 100
+  d$speed <- 3
+  expect_equal(rb_effort(d)$pressure[3], 3 * 1.852 * 0.1)
+  # power on the pings
+  d$kw <- 50
+  expect_equal(rb_effort(d)$kw_hours[3], 50)
+  expect_error(
+    rb_effort(d, data.frame(vid = 1L, kw = 5)),
+    "both have a column `kw`"
+  )
+  d$kw <- NULL
+  expect_error(
+    rb_effort(d, data.frame(vid = c(1L, 1L), kw = 5)),
+    "one row for each `vid`"
+  )
+  expect_error(rb_effort(d, data.frame(vid = 1L)), "`kw`")
+  expect_error(rb_effort(e), "already has")
+})

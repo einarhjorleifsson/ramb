@@ -675,6 +675,17 @@ etiquette_cases <- local({
       note = "a row of the flow; the pings as rb_port() gives them."
     ),
     list(
+      fn = "rb_effort",
+      main = "pings",
+      args = function() {
+        list(pings = fresh(dk), vessels = tibble::tibble(vid = 1:2, kw = c(500, 900)))
+      },
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow; `vessels` may be lazy too."
+    ),
+    list(
       fn = "rb_add_ping_clock",
       main = "x",
       args = function() list(x = fresh(clocks), reference = "a"),

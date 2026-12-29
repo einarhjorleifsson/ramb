@@ -1,3 +1,8 @@
+# ramb 2026.12.29.2
+
+- `rb_effort()`, the effort row of the flow diagram: the time each ping stands for, within its voyage and among the good
+  pings only, with the engine power of the vessel or of the vessel's year. `rb_add_effort()` is unchanged.
+
 # ramb 2026.12.29.1
 
 - The first four rows of the flow diagram, each one function with no verb (fishycode plan 099): `rb_clock()`,

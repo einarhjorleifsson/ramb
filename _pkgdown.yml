@@ -23,6 +23,7 @@ reference:
   - rb_flag
   - rb_port
   - rb_voyage
+  - rb_effort
 - title: "Vessel: link feeds, and which vessel a unit is"
   contents:
   - rb_link_vessel_tracks

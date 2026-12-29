@@ -78,6 +78,15 @@
     c("voyage_id", "voyage_basis"),
     after = "rb_port"
   ),
+  .rb_step(
+    "rb_effort",
+    "effort",
+    "row",
+    "pings",
+    c("vid", "time"),
+    c("hours", "kw_hours", "pressure", "interval_flag", "effort_basis"),
+    after = "rb_voyage"
+  ),
   # vessel: which ids of two position feeds are one vessel, and which vessel each tracking unit is
   .rb_step(
     "rb_link_vessel_tracks",
