@@ -1,3 +1,12 @@
+# ramb 2026.12.29.5
+
+- `rb_record()`, the record row of the flow diagram: which logbook record and which landing each ping belongs to. It takes
+  the logbook with a row a record and the landings with a row a landing, one or both, and never the species. `t1` and `t4`
+  alone make an `"operation"`, not a tow; `grain` says that a record covers more than one operation; a tow or jigging with
+  one time and no duration gets the usual length for its gear.
+- `rb_create_record_windows()`: a haul with both its times logged always has its window. Until now it had none where its gear
+  had fewer recorded hauls than `min_hauls`, which are needed only for a haul with one time.
+
 # ramb 2026.12.29.4
 
 - `rb_activity()` reads nets by the voyage read whole, as the package fishymodel does, and no longer by the vessel's speeds

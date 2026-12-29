@@ -247,7 +247,12 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
 )
 
 # Which kind each gear of the pings is: a data frame `gear`, `rb_kind`, the gears not known left out, with a warning
-.rb_gear_kinds <- function(p, gears, call = rlang::caller_env()) {
+.rb_gear_kinds <- function(
+  p,
+  gears,
+  call = rlang::caller_env(),
+  then = "Their pings are left undecided."
+) {
   g <- dplyr::pull(
     dplyr::collect(dplyr::distinct(dplyr::select(p, "gear"))),
     "gear"
@@ -307,7 +312,7 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
         "The kind of gear is not known for: %s.",
         toString(utils::head(g[is.na(kind)], 10))
       ),
-      i = "Their pings are left undecided. `gears` can say what kind they are."
+      i = paste(then, "`gears` can say what kind they are.")
     ))
   }
   data.frame(gear = g, rb_kind = as.character(kind))[!is.na(kind), ]

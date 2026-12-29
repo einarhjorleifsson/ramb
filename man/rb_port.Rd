@@ -66,6 +66,7 @@ Other rows of the flow:
 \code{\link[=rb_clock]{rb_clock()}},
 \code{\link[=rb_effort]{rb_effort()}},
 \code{\link[=rb_flag]{rb_flag()}},
+\code{\link[=rb_record]{rb_record()}},
 \code{\link[=rb_voyage]{rb_voyage()}}
 }
 \concept{rows of the flow}

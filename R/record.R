@@ -257,7 +257,7 @@ rb_create_record_windows <- function(
            ELSE t3 + {mins('haul_min')} END AS w_end,
       CASE WHEN t3 IS NOT NULL AND t4 > t3 THEN 'recorded' ELSE 'synthesised' END AS win_basis,
       coalesce(t4 IS NULL OR (t3 IS NOT NULL AND t4 > t3), FALSE) AS rb_start_rec
-    FROM b WHERE gear_class = 'static' AND haul_min IS NOT NULL AND (t4 IS NOT NULL OR t3 IS NOT NULL)),
+    FROM b WHERE gear_class = 'static' AND (t4 > t3 OR (haul_min IS NOT NULL AND (t4 IS NOT NULL OR t3 IS NOT NULL)))),
   st_set AS (
     SELECT *, 'set' AS phase, t1 AS w_start, t1 + {mins('set_max_min')} AS w_end, 'synthesised' AS win_basis,
       TRUE AS rb_start_rec

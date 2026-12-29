@@ -79,13 +79,22 @@
     after = "rb_port"
   ),
   .rb_step(
+    "rb_record",
+    "record",
+    "row",
+    "pings",
+    c("vid", "time", "voyage_id"),
+    c("record_id", "n_records", "phase", "record_basis", "landing_id", "n_landings", "landing_basis"),
+    after = "rb_voyage"
+  ),
+  .rb_step(
     "rb_activity",
     "activity",
     "row",
     "pings",
     c("vid", "time", "lon", "lat", "speed", "voyage_id", "gear"),
     c("activity", "activity_basis", "section", "fishing", "fishing_basis"),
-    after = "rb_voyage"
+    after = "rb_record"
   ),
   .rb_step(
     "rb_effort",

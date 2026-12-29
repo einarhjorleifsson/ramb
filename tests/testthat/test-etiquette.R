@@ -675,6 +675,23 @@ etiquette_cases <- local({
       note = "a row of the flow; the pings as rb_port() gives them."
     ),
     list(
+      fn = "rb_record",
+      main = "pings",
+      args = function() {
+        d <- fresh(dk)
+        at <- min(dk$time)
+        list(
+          pings = dplyr::mutate(d, voyage_id = 1L, port_to = 7L),
+          logbook = tibble::tibble(record_id = 1:2, vid = dk$vid[1], date = at, gear = "OTB", t2 = at, t3 = at + 7200),
+          landings = tibble::tibble(landing_id = 1L, vid = dk$vid[1], date = max(dk$time), port_id = 7L)
+        )
+      },
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow; `logbook`, `landings` and `gears` may be lazy too."
+    ),
+    list(
       fn = "rb_activity",
       main = "pings",
       args = function() {
