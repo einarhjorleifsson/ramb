@@ -7,7 +7,7 @@
 rb_cap_effort(lb)
 }
 \arguments{
-\item{lb}{Logbook records as from \code{\link[=rb_read_logbook_mfri]{rb_read_logbook_mfri()}}, with \code{vid},
+\item{lb}{Logbook records, one row each, with \code{vid},
 \code{gid}, \code{effort}, \code{t1} and \code{t2}.}
 }
 \value{

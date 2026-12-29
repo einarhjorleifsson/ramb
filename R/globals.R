@@ -123,7 +123,6 @@ utils::globalVariables(
     "Benthis_metiers",
     "benthis_metier",
     "description",
-    "to_date",
     "pos2",
     "distance",
 
@@ -160,8 +159,8 @@ utils::globalVariables(c(
   "whack_stage"
 ))
 
-# rb_calc_duration (epoch is the dbplyr/DuckDB translation) and
-# rb_limit_record_duration column pronouns.
+# rb_limit_record_duration column pronouns (epoch is the dbplyr/DuckDB
+# translation).
 utils::globalVariables(c(
   "epoch",
   ".data",
@@ -173,12 +172,7 @@ utils::globalVariables(c(
 #' @importFrom rlang :=
 NULL
 
-# The aliases of fishycode plan 032 (R/renamed.R) rename and drop by bare name.
-utils::globalVariables(c(
-  "min_stay_h",
-  "port_call_id",
-  "stay_id"
-))
+utils::globalVariables("port_call_id")
 
 # The step 0 flags (R/ping.R) set and read by bare name.
 utils::globalVariables(c(

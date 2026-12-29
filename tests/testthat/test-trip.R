@@ -411,14 +411,10 @@ test_that("the time budget finds the calls that sparse pings hide, and none at s
     integer(0)
   )
   expect_error(rb_create_port_calls(p, ports, speed_kn = "fast"), "speed_kn")
-  # each vessel's own speed is the default; the old name, rb_find_trip_stays(), keeps the old rules
+  # each vessel's own speed is the default; without a speed the silence is no port call
   d <- rb_create_port_calls(p, ports, min_dwell_s = 2 * 3600)
   expect_equal(as.data.frame(d), as.data.frame(v), ignore_attr = TRUE)
-  .rb_reset_renamed()
-  expect_equal(
-    nrow(suppressWarnings(rb_find_trip_stays(p, ports, min_stay_h = 2))),
-    0
-  )
+  expect_equal(nrow(rb_create_port_calls(p, ports, min_dwell_s = 2 * 3600, speed_kn = NULL)), 0)
 })
 
 test_that("the time budget: a data frame and a lazy table give the same port calls", {

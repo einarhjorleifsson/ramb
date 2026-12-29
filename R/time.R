@@ -1,64 +1,4 @@
-#' Add a timestamp from a date and a time column
-#'
-#' Combines a column of dates and a column of times, both character, into one `POSIXct` column, warning where the
-#' conversion fails; an impossible leap day (29 February in a non-leap year, with a `%d/%m/%Y` date format) is set
-#' to `NA`.
-#'
-#' @param data A data frame.
-#' @param date,time The columns of `data` that hold the dates and the times, as character.
-#' @param name The name of the new column, default `"time"`. An existing column is never overwritten.
-#' @param tz The time zone of the result, default `"GMT"`.
-#' @param format The date-time format, default `"%d/%m/%Y %H:%M:%S"`.
-#'
-#' @return `data` with the column `name` added, `NA` where the conversion fails.
-#'
-#' @examples
-#' d <- data.frame(date = c("14/09/2025", "29/02/2023"), clock = c("15:30:00", "12:00:00"))
-#' rb_add_timestamp(d, date, clock)
-#' rb_add_timestamp(d, date, clock, name = "departure", tz = "Europe/Reykjavik")
-#' iso <- data.frame(date = "2025-09-14", clock = "12:01:57")
-#' rb_add_timestamp(iso, date, clock, format = "%Y-%m-%d %H:%M:%S")
-#' try(rb_add_timestamp(iso, date, clock))
-#'
-#' @export
-rb_add_timestamp <- function(
-  data,
-  date,
-  time,
-  name = "time",
-  tz = "GMT",
-  format = "%d/%m/%Y %H:%M:%S"
-) {
-  if (!is.data.frame(data)) {
-    stop(
-      "`data` must be a data frame; collect a lazy table first.",
-      call. = FALSE
-    )
-  }
-  if (missing(date) || missing(time)) {
-    stop("Both `date` and `time` must be given.", call. = FALSE)
-  }
-  if (!is.character(name) || length(name) != 1) {
-    stop("`name` must be a single character string.", call. = FALSE)
-  }
-  if (name %in% names(data)) {
-    stop(
-      "column `",
-      name,
-      "` already exists; choose another `name`",
-      call. = FALSE
-    )
-  }
-  data[[name]] <- .rb_timestamp(
-    dplyr::pull(data, {{ date }}),
-    dplyr::pull(data, {{ time }}),
-    tz = tz,
-    format = format
-  )
-  data
-}
-
-# The vector body of rb_add_timestamp(), and of the alias rb_create_timestamp().
+# Two character vectors, dates and times, as one POSIXct vector; an impossible leap day is NA.
 .rb_timestamp <- function(
   date,
   time,
@@ -125,137 +65,8 @@ rb_add_timestamp <- function(
   }
   ts
 }
-#' Duration between two datetimes
-#'
-#' Computes the elapsed time between two datetime columns
-#' (or vectors), returned as a plain numeric vector in the requested `unit`.
-#' It works identically on three kinds of input:
-#'
-#' - **A lazy table** (e.g. a `dbplyr`/DuckDB table): a column is added in the
-#'   database, translated to SQL `(epoch(to) - epoch(from)) * scale`, so the
-#'   calculation never leaves the backend.
-#' - **A data frame or tibble**: a column is added locally via
-#'   [base::difftime()].
-#' - **A `POSIXt` vector** (e.g. inside `dplyr::mutate()` on a local data
-#'   frame): the duration vector is returned directly. In this form the second
-#'   positional argument is the end time.
-#'
-#' For table inputs the function refuses to overwrite an existing column:
-#' if `name` is already present, it aborts. Choose another `name` in that
-#' case. The unit is carried by the value, not by a column-name prefix or a
-#' `difftime` attribute, so the result is always unitless numeric.
-#'
-#' Note that the vector form cannot be used inside `dplyr::mutate()` on a
-#' *lazy* table (dbplyr would pass the unknown call through to SQL); use the
-#' table form there.
-#'
-#' @param x A data frame, tibble, lazy table (`tbl_lazy`), or a `POSIXt`
-#'   vector of start times.
-#' @param from Unquoted name of the column holding the start time (table
-#'   form only).
-#' @param to Unquoted name of the column holding the end time (table form),
-#'   or a `POSIXt` vector of end times (vector form).
-#' @param unit A single string: one of `"secs"`, `"mins"`, `"hours"` or
-#'   `"days"`. Default: `"hours"`.
-#' @param name A single string naming the column to create (table form only).
-#'   Default: `"duration"`.
-#'
-#' @return For table inputs, the input with one column added. For vector
-#'   input, a numeric vector of durations in `unit`.
-#'
-#' @examples
-#' # Vector form (also usable inside dplyr::mutate on a local data frame)
-#' t1 <- as.POSIXct("2007-06-04 14:03:36", tz = "UTC")
-#' t2 <- as.POSIXct("2007-06-07 05:25:45", tz = "UTC")
-#' rb_calc_duration(t1, t2)                  # 63.37 hours
-#' rb_calc_duration(t1, t2, unit = "mins")   # 3802.15 minutes
-#'
-#' # Table form
-#' d <- tibble::tibble(T1 = t1, T2 = t2)
-#' rb_calc_duration(d, T1, T2)
-#' rb_calc_duration(d, T1, T2, unit = "days", name = "duration_days")
-#'
-#' # Refuses to overwrite an existing column
-#' try(rb_calc_duration(d, T1, T2, name = "T1"))
-#'
-#' @export
-rb_calc_duration <- function(x, from, to, unit = "hours", name = "duration") {
-  if (inherits(x, "POSIXt")) {
-    # vector form: second positional argument is the end time
-    end <- if (missing(to)) from else to
-    return(as.numeric(difftime(time1 = end, time2 = x, units = unit)))
-  }
-  # table form: never overwrite an existing column
-  if (name %in% colnames(x)) {
-    stop("column `", name, "` already exists; choose another `name`")
-  }
-  if (inherits(x, "tbl_lazy")) {
-    scale <- switch(
-      unit,
-      secs = 1,
-      mins = 1 / 60,
-      hours = 1 / 3600,
-      days = 1 / 86400,
-      stop("`unit` must be one of 'secs', 'mins', 'hours', 'days'")
-    )
-    dplyr::mutate(x, !!name := (epoch({{ to }}) - epoch({{ from }})) * scale)
-  } else {
-    dplyr::mutate(
-      x,
-      !!name := rb_calc_duration({{ from }}, to = {{ to }}, unit = unit)
-    )
-  }
-}
-#' Detect intervals that cross a year boundary
-#'
-#' For each pair of datetimes, whether the interval between them crosses a
-#' calendar year boundary.
-#'
-#' @param datetime1 A vector of POSIXct or Date objects. The start times.
-#' @param datetime2 A vector of POSIXct or Date objects. The end times.
-#'
-#' @return A logical (boolean) vector of the same length as `datetime1` and `datetime2`, indicating for each pair if the interval crosses a year boundary.
-#'
-#' @details
-#' - The function checks that both vectors are of the same class and have the same timezone (for POSIXct).
-#' - It returns `TRUE` for a given pair if `datetime1` and `datetime2` are in different calendar years.
-#' - If the two vectors are not the same class or timezone, an error is thrown.
-#'
-#' @examples
-#' # Example 1: POSIXct, different years
-#' dt1 <- as.POSIXct(c("2024-12-31 23:59:59", "2024-01-01 00:00:00"), tz = "UTC")
-#' dt2 <- as.POSIXct(c("2025-01-01 00:00:01", "2024-12-31 23:00:00"), tz = "UTC")
-#' rb_detect_crosses_year(dt1, dt2)
-#' # Returns: TRUE FALSE
-#'
-#' # Example 2: Date class, different years
-#' dt1 <- as.Date(c("2024-12-31", "2025-01-01"))
-#' dt2 <- as.Date(c("2025-01-01", "2025-01-01"))
-#' rb_detect_crosses_year(dt1, dt2)
-#' # Returns: TRUE FALSE
-#'
-#' # Example 3: POSIXct, same year
-#' dt1 <- as.POSIXct("2025-06-01 12:00:00", tz = "UTC")
-#' dt2 <- as.POSIXct("2025-12-31 23:59:59", tz = "UTC")
-#' rb_detect_crosses_year(dt1, dt2)
-#' # Returns: FALSE
-#'
-#' # Example 4: Error if timezones differ
-#' \dontrun{
-#' dt1 <- as.POSIXct("2024-12-31 23:59:59", tz = "UTC")
-#' dt2 <- as.POSIXct("2025-01-01 00:00:01", tz = "Europe/Oslo")
-#' rb_detect_crosses_year(dt1, dt2)
-#' }
-#'
-#' # Example 5: Error if types differ
-#' \dontrun{
-#' dt1 <- as.Date("2024-12-31")
-#' dt2 <- as.POSIXct("2025-01-01 00:00:01", tz = "UTC")
-#' rb_detect_crosses_year(dt1, dt2)
-#' }
-#'
-#' @export
-rb_detect_crosses_year <- function(datetime1, datetime2) {
+# For each pair of times, whether they lie in different calendar years.
+.rb_crosses_year <- function(datetime1, datetime2) {
   # Check same class
   if (!inherits(datetime1, class(datetime2))) {
     stop("datetime1 and datetime2 must be of the same class.")
@@ -290,8 +101,7 @@ rb_detect_crosses_year <- function(datetime1, datetime2) {
 #' Warns if any trip in an eflalo table starts in one year and lands in
 #' another: `vmstools::splitAmongPings()` does not handle such trips, so they
 #' should be split first. Departure and landing timestamps are added where
-#' missing, as [rb_add_timestamp()] adds them; the check is
-#' [rb_detect_crosses_year()].
+#' missing, from the date and the time columns.
 #'
 #' @param eflalo A data frame with `FT_DDAT`, `FT_DTIME`, `FT_LDAT` and
 #'   `FT_LTIME` (departure and landing date and time), or the combined
@@ -342,7 +152,7 @@ rb_check_trip_crosses_year <- function(eflalo) {
     ))
   }
 
-  # Add (if necessary) combined POSIXct columns, as rb_add_timestamp() does
+  # Add (if necessary) combined POSIXct columns
   if (!"FT_DDATIM" %in% colnames(eflalo)) {
     eflalo$FT_DDATIM <- .rb_timestamp(eflalo$FT_DDAT, eflalo$FT_DTIME)
   }
@@ -350,8 +160,8 @@ rb_check_trip_crosses_year <- function(eflalo) {
     eflalo$FT_LDATIM <- .rb_timestamp(eflalo$FT_LDAT, eflalo$FT_LTIME)
   }
 
-  # Check for trips that cross the year using rb_detect_crosses_year
-  crosses_year <- rb_detect_crosses_year(eflalo$FT_DDATIM, eflalo$FT_LDATIM)
+  # Check for trips that cross the year using .rb_crosses_year()
+  crosses_year <- .rb_crosses_year(eflalo$FT_DDATIM, eflalo$FT_LDATIM)
   if (any(crosses_year, na.rm = TRUE)) {
     warning(
       "There are trips that cross the year. This is not accounted for in splitAmongPings. Consider splitting those trips into half"

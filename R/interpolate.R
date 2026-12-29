@@ -1,17 +1,3 @@
-#' Linear interpolation at the original points
-#'
-#' [stats::approx()] with `rule = 1` (no extrapolation) and duplicate `x`
-#' values averaged, evaluated at the original `x`: internal `NA` gaps are
-#' filled, the ends are left `NA`.
-#'
-#' @param x The predictor, normally time.
-#' @param y The values to interpolate, the length of `x`.
-#'
-#' @return A numeric vector the length of `y`.
-#' @export
-rb_interpolate <- function(x, y) {
-  stats::approx(x, y, x, method = "linear", rule = 1, f = 0, ties = mean)$y
-}
 # Extracted 2026-09-23 from fishycode's curate/logbook_sensor_gps.R, where it was inline group_modify()
 # logic that re-filtered the whole track table once per (vid, trip) group — O(groups x track_rows).
 # Both paths here are O(events + track).

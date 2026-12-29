@@ -19,8 +19,7 @@ were missing.
 Warns if any trip in an eflalo table starts in one year and lands in
 another: \code{vmstools::splitAmongPings()} does not handle such trips, so they
 should be split first. Departure and landing timestamps are added where
-missing, as \code{\link[=rb_add_timestamp]{rb_add_timestamp()}} adds them; the check is
-\code{\link[=rb_detect_crosses_year]{rb_detect_crosses_year()}}.
+missing, from the date and the time columns.
 }
 \examples{
 eflalo <- data.frame(

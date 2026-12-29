@@ -31,8 +31,7 @@ sphere by default, on the WGS84 ellipsoid (Karney's algorithm, via
 rb_calc_distance(-21.93, 64.15, -23.93, 65.65)
 ```
 
-Speed from positions and timestamps, in knots (convert with
-[rb_convert_speed()](../reference/rb_convert_speed.html) if you think in m/s):
+Speed from positions and timestamps, in knots:
 
 ```{r}
 t <- as.POSIXct("2024-06-01 12:00", tz = "UTC") + c(0, 1800, 3600)
@@ -41,9 +40,8 @@ rb_calc_speed(lon = c(-22.0, -22.1, -22.2),
               time = t)
 ```
 
-[rb_calc_step_time()](../reference/rb_calc_step_time.html) and [rb_calc_duration()](../reference/rb_calc_duration.html) give elapsed times as
-plain numerics in a chosen unit; the latter also works on lazy
-[DuckDB](https://duckdb.org) tables, computed in the database.
+[rb_calc_step_time()](../reference/rb_calc_step_time.html) gives elapsed times as
+plain numerics in a chosen unit.
 [rb_number_runs()](../reference/rb_number_runs.html) numbers the runs of a vector — handy for turning a
 behavioural label into stretches:
 
@@ -73,9 +71,7 @@ rb_interpolate_track(events, track)
 
 ## Space and grids
 
-Point-in-polygon tests come in three flavours —
-[rb_detect_in_polygons()](../reference/rb_detect_in_polygons.html), [rb_keep_in_polygons()](../reference/rb_keep_in_polygons.html),
-[rb_drop_in_polygons()](../reference/rb_drop_in_polygons.html) — and take
+[rb_detect_in_polygons()](../reference/rb_detect_in_polygons.html) says which points lie in a polygon. It takes
 [sf](https://r-spatial.github.io/sf/) geometries:
 
 ```{r}
@@ -132,15 +128,7 @@ x <- c(rnorm(20, 3, 0.5), 25)
 rb_cap_outliers(x, method = "miller") |> round(1)
 ```
 
-[rb_add_timestamp()](../reference/rb_add_timestamp.html) adds a POSIXct column built from separate date and
-time character columns, with explicit format and time zone:
-
-```{r}
-data.frame(date = "14/09/2025", clock = "15:30:00") |>
-  rb_add_timestamp(date, clock)
-```
-
-And for AIS work, [rb_classify_mmsi()](../reference/rb_classify_mmsi.html) tells vessels from the other
+For AIS work, [rb_classify_mmsi()](../reference/rb_classify_mmsi.html) tells vessels from the other
 nine-digit identities that show up in a feed
 ([MMSI](https://en.wikipedia.org/wiki/Maritime_Mobile_Service_Identity)),
 and [rb_lookup_mmsi_country()](../reference/rb_lookup_mmsi_country.html) maps the MID part to a country:

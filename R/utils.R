@@ -2,34 +2,6 @@
 .rb_numbers_only <- function(x) !grepl("\\D", x)
 
 
-#' Show rows around those exceeding a threshold
-#'
-#' For inspecting flagged rows in context: the rows where `what` exceeds
-#' `threshold`, and the two rows on each side of them. Experimental.
-#'
-#' @param d A track tibble with a `.rid` row-number column.
-#' @param what The column to test.
-#' @param threshold The threshold.
-#'
-#' @return The matching rows and their neighbours, with a `whacky` column
-#'   marking the matching ones.
-#' @export
-#'
-rb_peek <- function(d, what, threshold) {
-  d |>
-    dplyr::filter({{ what }} > threshold) |>
-    dplyr::pull(.rid) -> rid
-  d <-
-    d |>
-    dplyr::mutate(whacky = ifelse(.rid %in% rid, "whacky", ""))
-  # need to vectorize:
-  rids <- NULL
-  for (i in 1:length(rid)) {
-    rids <- c(rids, rid[i] + c(-2, -1, 0, 1, 2))
-  }
-  d |> dplyr::filter(.rid %in% rids)
-}
-
 # The maintainer's first rule (2026-10-27): a function that takes a table returns the construct it was given (a
 # data.frame, tibble, data.table or sf object, grouped as it came), with the rows in the order they came in.
 # `out` is the result made from `x`. `rid`, if given, names a column of `out` holding each row's position in `x`

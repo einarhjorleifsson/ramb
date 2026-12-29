@@ -148,16 +148,6 @@ test_that("rb_calc_speed() threads the distance method, geodesic by default", {
   expect_lt(max(abs(s_h - s_g) / s_g, na.rm = TRUE), 0.005)
 })
 
-test_that("rb_calc_step_acceleration() threads the distance method", {
-  lon <- c(-21.93, -22.10, -22.30)
-  lat <- c(64.15, 64.20, 64.30)
-  time <- as.POSIXct("2024-01-01", tz = "UTC") + c(0, 600, 1200)
-  a_h <- rb_calc_step_acceleration(lon, lat, time, method = "haversine")
-  a_g <- rb_calc_step_acceleration(lon, lat, time, method = "geodesic")
-  expect_equal(rb_calc_step_acceleration(lon, lat, time), a_g)
-  expect_true(is.na(a_h[1]) && is.na(a_g[1]))
-  expect_lt(max(abs(a_h - a_g) / abs(a_g), na.rm = TRUE), 0.005)
-})
 # The traipse recode (R/geodesic.R): same steps as traipse/geodist's geodesic, to well under a millimetre.
 
 test_that("track distance, time and speed match traipse", {

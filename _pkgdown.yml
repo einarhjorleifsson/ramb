@@ -91,32 +91,22 @@ reference:
   - rb_calc_speed
   - rb_calc_speed_smooth
   - rb_calc_distance
-  - rb_calc_duration
   - rb_calc_step_time
-  - rb_calc_step_acceleration
   - rb_calc_track_time
   - rb_number_runs
-  - rb_convert_speed
-  - rb_interpolate
   - rb_summarise_track
   - rb_thin_ping
 - title: "Tools: space and grids"
   contents:
   - rb_detect_in_polygons
-  - rb_keep_in_polygons
-  - rb_drop_in_polygons
   - rb_encode_ices_rectangle
   - rb_bin_midpoint
 - title: "Tools: values, dates, vessels"
   contents:
   - rb_cap_outliers
-  - rb_detect_crosses_year
   - rb_check_trip_crosses_year
-  - rb_add_timestamp
   - rb_classify_mmsi
   - rb_lookup_mmsi_country
-  - rb_sum_across
-  - rb_peek
 - title: "Tools: plots"
   contents:
   - rb_plot_trail
@@ -137,13 +127,6 @@ reference:
   - rb_map_verdicts
   - rb_map_palettes
   - print.rb_map
-- title: "MFRI-only readers"
-  contents:
-  - rb_read_logbook_mfri
-  - rb_read_trail_mfri
-  - rb_read_harbours_mfri
-  - rb_read_survey_stations_mfri
-  - rb_read_survey_tracks_mfri
 - title: "Data"
   contents:
   - rb_read_parquet

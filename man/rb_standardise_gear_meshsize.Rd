@@ -7,7 +7,7 @@
 rb_standardise_gear_meshsize(lb)
 }
 \arguments{
-\item{lb}{Logbook records as from \code{\link[=rb_read_logbook_mfri]{rb_read_logbook_mfri()}}, with \code{gid},
+\item{lb}{Logbook records, one row each, with \code{gid},
 \code{mesh} and \code{mesh_min}.}
 }
 \value{

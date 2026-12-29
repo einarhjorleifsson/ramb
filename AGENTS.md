@@ -21,8 +21,8 @@ fishing-activity flow. Functions are typically drafted in fishycode
   the other steps keep the stage word (`rb_add_fishing()`,
   `rb_create_record_windows()`). The registry test checks both rules.
 - A vessel's time in port is a **port call** (key `port_call_id`), not a
-  "stay"; "port" is the place word, not "harbour" (`rb_pad_harbour()` and
-  `rb_read_harbours_mfri()` are kept). Port calls and voyages are the two
+  "stay"; "port" is the place word, not "harbour" (`rb_pad_harbour()` is
+  kept). Port calls and voyages are the two
   halves of a track and share their methods (`"dwell"`, `"runs"`,
   `"jepol"`, `"cnr"`, `"iapesca"`).
 - One function per task: variants are a `method`, `part`, `list` or
@@ -42,8 +42,7 @@ fishing-activity flow. Functions are typically drafted in fishycode
 - Generic track / spatial / time tools: yes.
 - ICES-domain workflow steps (the WGSFD one-flow): yes.
 - MFRI/Iceland-specific code (Oracle readers, Icelandic gear-id rules):
-  kept, but only in clearly-named files (`*_mfri`, `logbook_mfri.R`) with
-  their packages in Suggests. A future split into a separate package should
+  kept, but only in a clearly-named file (`logbook_mfri.R`). A future split into a separate package should
   be mechanical — do not add MFRI-only functions to generic files.
 - Multibeam/bathymetry rasters and rayshading: NO — that is the sibling
   package `omb` (`~/R/Pakkar/omb`, functions `om_*`), split out 2026-10-11
@@ -128,8 +127,7 @@ the function takes them. A new exported function that takes a table gets a case 
 - DuckDB's `LEAST()`/`GREATEST()` ignore NULLs: never use them as an
   `ASIN`-domain clamp in SQL — NULL coordinates would silently become the
   antipodal distance. Unclamped, NULL propagates correctly.
-- `rb_calc_speed()` and `rb_calc_step_acceleration()` default to
-  `"geodesic"`, not to the filters' sphere. A speed kept as a value sits
+- `rb_calc_speed()` defaults to `"geodesic"`, not to the filters' sphere. A speed kept as a value sits
   beside recorded speed over ground, and against SOG the haversine speed
   errs by heading (35,501 STK legs; fishycode decision 080, 2026-10-13). Do
   not move a default without a measurement on real data.
@@ -213,8 +211,6 @@ the function takes them. A new exported function that takes a table gets a case 
 - Known stale corners (do not "fix" blindly): `TOPSECRET.R` and
   `zgarbage/` sit in the repo root, build-ignored.
 - Deliberate keeps from the 2026-10-12 review (do not re-flag):
-  `rb_calc_step_acceleration()` is distance/dt², not Δspeed/Δt
-  (documented as such; no consumer in ramb, fishycode or fishymodel);
   `.rb_get_ices_gears()`' key column is misnamed `target` (it holds gear
   codes); `rb_pad_harbour()` keeps its name per plan 013 — its
   arguments are `voyage_id` and `port_id` since 2026.10.15.1.

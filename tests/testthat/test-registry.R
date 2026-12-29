@@ -2,7 +2,7 @@
 # helper names the step to run first.
 
 test_that("every exported step function has a row, and every row an export", {
-  ns <- setdiff(getNamespaceExports("ramb"), names(.rb_renamed_from))
+  ns <- getNamespaceExports("ramb")
   rx <- "^rb_[a-z]+_([a-z]+_)?(vessel|ping|trip|record|gear|fishing|effort|catch|voyages|port_calls|port_event)(_|$)"
   steps <- grep(rx, ns, value = TRUE)
   steps <- steps[!grepl("_mfri$", steps)]

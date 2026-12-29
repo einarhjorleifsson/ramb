@@ -11,25 +11,8 @@
   crs = 4326
 )
 
-test_that("rb_keep/drop_in_polygons() filter an sfc to the geometries inside/outside", {
-  keep <- rb_keep_in_polygons(.pts, .poly)
-  drop <- rb_drop_in_polygons(.pts, .poly)
-
-  expect_s3_class(keep, "sfc")
-  expect_s3_class(drop, "sfc")
-  expect_length(keep, 1)
-  expect_length(drop, 1)
-  # keep and drop are complementary
-  expect_equal(c(keep, drop), .pts)
-})
-
-test_that("rb_keep/drop_in_polygons() filter an sf data frame as before", {
-  d <- sf::st_as_sf(
-    data.frame(x = c(0.5, 5.5), y = c(0.5, 5.5), v = 1:2),
-    coords = c("x", "y"),
-    crs = 4326
-  )
-
-  expect_equal(rb_keep_in_polygons(d, .poly)$v, 1L)
-  expect_equal(rb_drop_in_polygons(d, .poly)$v, 2L)
+test_that("rb_detect_in_polygons() says which points lie inside, for an sfc and an sf data frame", {
+  expect_equal(rb_detect_in_polygons(.pts, .poly), c(TRUE, FALSE))
+  d <- sf::st_sf(v = 1:2, geometry = .pts)
+  expect_equal(d$v[rb_detect_in_polygons(d, .poly)], 1L)
 })

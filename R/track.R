@@ -233,31 +233,6 @@ rb_calc_step_time <- function(time, unit = "secs") {
     as.numeric()
 }
 
-#' Step acceleration
-#'
-#' For each step, the distance travelled divided by the squared elapsed time,
-#' in m/s^2: the acceleration implied if the vessel went from rest to the
-#' step's mean speed. `NA` for the first position. For several vessels or
-#' trips, compute within groups, e.g. inside `dplyr::mutate()` on a grouped
-#' data frame.
-#'
-#' @param lon,lat Longitude and latitude, decimal degrees.
-#' @param time Position times (`POSIXct`).
-#' @param method The distance method, as in [rb_calc_speed()]: `"geodesic"` (WGS84,
-#'   Karney, the default) or `"haversine"`, the sphere of [rb_flag_ping_impossible()].
-#'
-#' @return A numeric vector of accelerations in m/s^2.
-#' @export
-#'
-rb_calc_step_acceleration <- function(
-  lon,
-  lat,
-  time,
-  method = c("geodesic", "haversine")
-) {
-  method <- match.arg(method)
-  .rb_track_speed(lon, lat, time, method) / .rb_track_time(time)
-}
 # The interval convention is flipped relative to traipse::track_time() (time
 # *from* the previous position, not to the next), and the weights spread an
 # interval over the two adjacent positions, as vmstools's intvTacsat does.
@@ -452,12 +427,6 @@ rb_number_runs <- function(x) {
   x * 1.94384449
 }
 
-# knots to metres per second
-.rb_kn2ms <- function(x) {
-  x / 1.94384449
-}
-
-
 #' Summarise a vessel track
 #'
 #' A one-row summary per group of a track table: the number of pings, the
@@ -493,23 +462,4 @@ rb_summarise_track <- function(d) {
     )
   # a grouped table comes back as summarise() gives it, one grouping fewer
   if (dplyr::is_grouped_df(d)) out else .rb_as_given(out, d)
-}
-
-#' Convert speed between knots and metres per second
-#'
-#' @param x A numeric vector of speed.
-#' @param from,to Units: `"kn"` (knots) or `"ms"` (metres per second).
-#'
-#' @return A numeric vector, speed in the `to` unit.
-#' @export
-#'
-#' @examples
-#' rb_convert_speed(0:8, from = "ms", to = "kn")
-rb_convert_speed <- function(x, from = c("kn", "ms"), to = c("ms", "kn")) {
-  from <- match.arg(from)
-  to <- match.arg(to)
-  if (from == to) {
-    return(x)
-  }
-  if (from == "ms") .rb_ms2kn(x) else .rb_kn2ms(x)
 }

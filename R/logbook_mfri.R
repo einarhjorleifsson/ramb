@@ -1,71 +1,6 @@
-# logbook_mfri.R — MFRI logbook reader and the logbook curation helpers
-# (effort capping, mesh-size standardisation, gear-width filling, gear
-# lumping). Iceland-specific: gear ids (gid) are the Icelandic ones.
-
-#' Read MFRI logbook records
-#'
-#' Towed ("mobile") and static-gear records from the MFRI Oracle database for
-#' given vessels and years, as one table, with each record's catch summed
-#' from the catch table. Iceland-specific: the gear ids (`gid`) are the
-#' Icelandic ones. Reads with `omar::lb_mobile()`, `omar::lb_static()` and
-#' `omar::lb_catch()`.
-#'
-#' @param con An Oracle connection (see the `omar` package).
-#' @param vids Vessel ids; if missing, all vessels.
-#' @param years The years to read.
-#'
-#' @return A tibble of mobile and static records, `source` saying which.
-#' @export
-rb_read_logbook_mfri <- function(con, vids, years) {
-  mb <-
-    omar::lb_mobile(con)
-  if (!missing(vids)) {
-    mb <-
-      mb |>
-      dplyr::filter(vid %in% vids)
-  }
-  mb <-
-    mb |>
-    dplyr::filter(year %in% years) |>
-    dplyr::left_join(
-      omar::lb_catch(con) |>
-        dplyr::group_by(visir) |>
-        # check unit here, should be in kg
-        dplyr::summarise(catch = sum(catch, na.rm = TRUE), .groups = "drop"),
-      by = "visir"
-    ) |>
-    dplyr::collect(n = Inf)
-  st <- omar::lb_static(con)
-  if (!missing(vids)) {
-    st <-
-      st |>
-      dplyr::filter(vid %in% vids)
-  }
-
-  st <-
-    st |>
-    dplyr::filter(year %in% years) |>
-    dplyr::left_join(
-      omar::lb_catch(con) |>
-        dplyr::group_by(visir) |>
-        dplyr::summarise(catch = sum(catch, na.rm = TRUE), .groups = "drop"),
-      by = "visir"
-    ) |>
-    dplyr::collect(n = Inf)
-
-  LGS <-
-    dplyr::bind_rows(
-      mb |> dplyr::mutate(source = "mobile"),
-      st |> dplyr::mutate(source = "static")
-    ) |>
-    dplyr::mutate(
-      date = lubridate::as_date(date),
-      datel = lubridate::as_date(datel),
-      gid = as.integer(gid)
-    )
-  return(LGS)
-}
-
+# logbook_mfri.R — logbook curation helpers (effort capping, mesh-size
+# standardisation, gear-width filling). Iceland-specific: gear ids (gid) are
+# the Icelandic ones.
 
 #' Cap and fill logbook effort
 #'
@@ -75,7 +10,7 @@ rb_read_logbook_mfri <- function(con, vids, years) {
 #' (`t1`), it is cut back to one minute before; the effort is not adjusted
 #' to match.
 #'
-#' @param lb Logbook records as from [rb_read_logbook_mfri()], with `vid`,
+#' @param lb Logbook records, one row each, with `vid`,
 #'   `gid`, `effort`, `t1` and `t2`.
 #'
 #' @return `lb` with `effort` and `t2` adjusted; the same rows.
@@ -138,7 +73,7 @@ rb_cap_effort <- function(lb) {
 #' (gid 5, 6; for gid 7 `mesh_min` is used), and gillnet (gid 2) mesh
 #' converted from its recorded unit and classed, defaulting to 203.
 #'
-#' @param lb Logbook records as from [rb_read_logbook_mfri()], with `gid`,
+#' @param lb Logbook records, one row each, with `gid`,
 #'   `mesh` and `mesh_min`.
 #'
 #' @return `lb` with `mesh.std` added.
@@ -184,7 +119,7 @@ rb_standardise_gear_meshsize <- function(lb) {
 #' capped per gear; a missing width takes the gear's median, and gid 5 a
 #' placeholder 500.
 #'
-#' @param lb Logbook records as from [rb_read_logbook_mfri()], with `gid`,
+#' @param lb Logbook records, one row each, with `gid`,
 #'   `sweeps` and `plow_width`.
 #'
 #' @return `lb` with `gear.width` added.
@@ -236,23 +171,4 @@ rb_fill_gear_width <- function(lb) {
     dplyr::mutate(gear.width = ifelse(gid == 5, 500, gear.width))
 
   return(lb)
-}
-
-# Lump Icelandic gear ids into broader groups. Currently unused; kept for the
-# MFRI logbook curation flow it was written for.
-.rb_lump_gears <- function(lb) {
-  lb |>
-    dplyr::mutate(
-      gid = dplyr::case_when(
-        gid %in% c(10L, 12L) ~ 4L, # purse seines
-        gid %in% c(18L, 39L) ~ 18L, # traps
-        TRUE ~ gid
-      )
-    ) |>
-    # make the rest a negative number
-    dplyr::mutate(gid = ifelse(is.na(gid), -666L, gid)) |>
-    # "skip" these also in downstream processing
-    dplyr::mutate(gid = ifelse(gid %in% c(4, 12, 42), -666, gid)) |>
-    # lump dredges into one single gear
-    dplyr::mutate(gid = ifelse(gid %in% c(15, 37, 38, 40), 15, gid))
 }

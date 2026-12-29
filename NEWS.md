@@ -1,3 +1,20 @@
+# ramb 2026.12.29
+
+Out, since nothing used them (fishycode plan 099). 115 functions were exported, now 88.
+
+- The twelve old names of 2026-10-19: `rb_find_trip_stays()`, `rb_cut_trip_voyages()`, `rb_cut_record_stretches()`,
+  `rb_build_record_windows()`, `rb_build_record_pings()`, `rb_assign_trip()`, `rb_assign_record()`,
+  `rb_assign_fishing()`, `rb_assign_effort()`, `rb_link_trip_logbook()`, `rb_build_catch_units()` and
+  `rb_create_timestamp()`. Use the names that begin with `rb_create_`, `rb_add_` or `rb_link_`.
+- The readers of MFRI's server and database: `rb_read_harbours_mfri()`, `rb_read_survey_tracks_mfri()`,
+  `rb_read_survey_stations_mfri()`, `rb_read_trail_mfri()` and `rb_read_logbook_mfri()`. The packages omar and readr
+  are no longer needed.
+- `rb_interpolate()` (`stats::approx()`), `rb_peek()` and `rb_calc_step_acceleration()`.
+- Small helpers that are one line of R: `rb_calc_duration()` (`difftime()`), `rb_convert_speed()` (a knot is
+  1852 / 3600 m/s), `rb_add_timestamp()` (`lubridate::dmy_hms(paste(date, time))`), `rb_sum_across()`
+  (`mutate(LE_KG = rowSums(pick(starts_with("LE_KG_"))))`), `rb_keep_in_polygons()` and `rb_drop_in_polygons()`
+  (a filter on `rb_detect_in_polygons()`), and `rb_detect_crosses_year()` (`year(T1) != year(T2)`).
+
 # ramb 2026.12.28
 
 - Out again: `rb_add_vessel()`, `rb_create_effort_days()`, `rb_create_effort_cells()` and `rb_create_effort_account()`,

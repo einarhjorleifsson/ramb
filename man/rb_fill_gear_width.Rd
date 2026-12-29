@@ -7,7 +7,7 @@
 rb_fill_gear_width(lb)
 }
 \arguments{
-\item{lb}{Logbook records as from \code{\link[=rb_read_logbook_mfri]{rb_read_logbook_mfri()}}, with \code{gid},
+\item{lb}{Logbook records, one row each, with \code{gid},
 \code{sweeps} and \code{plow_width}.}
 }
 \value{

@@ -18,6 +18,3 @@ A logical vector, \code{TRUE} where the point lies in a polygon.
 \description{
 Detect points inside polygons
 }
-\seealso{
-\code{\link[=rb_keep_in_polygons]{rb_keep_in_polygons()}}, \code{\link[=rb_drop_in_polygons]{rb_drop_in_polygons()}}.
-}

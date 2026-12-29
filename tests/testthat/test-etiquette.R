@@ -1,7 +1,7 @@
 # The maintainer's two rules (2026-10-27) over every exported function (helper-etiquette.R): a function that takes a
 # table returns the construct it was given, rows in the order they came in; and no function changes the caller's
 # session, on error too. The table functions are the cases below; the vector tools, the plots, the readers and the
-# map viewer give no table back, so only the session is checked for them. The old names of renamed.R call the new ones.
+# map viewer give no table back, so only the session is checked for them.
 
 # Functions that take vectors ------------------------------------------------------------------------------------
 
@@ -23,7 +23,6 @@ test_that("the vector tools leave the session as they found it", {
       t,
       window_s = 1200
     )),
-    rb_calc_step_acceleration = quote(rb_calc_step_acceleration(lon, lat, t)),
     rb_calc_step_time = quote(rb_calc_step_time(t)),
     rb_calc_track_time = quote(rb_calc_track_time(t)),
     rb_classify_mmsi = quote(rb_classify_mmsi(c(
@@ -31,14 +30,7 @@ test_that("the vector tools leave the session as they found it", {
       "123",
       "970123456"
     ))),
-    rb_convert_speed = quote(rb_convert_speed(
-      c(1, 10),
-      from = "kn",
-      to = "ms"
-    )),
-    rb_detect_crosses_year = quote(rb_detect_crosses_year(t[1], t[13])),
     rb_encode_ices_rectangle = quote(rb_encode_ices_rectangle(lon, lat)),
-    rb_interpolate = quote(rb_interpolate(c(1, NA, 3), c(1, 2, 3))),
     rb_lookup_mmsi_country = quote(
       rb_lookup_mmsi_country(
         c("251439000", "231000000"),
@@ -1678,38 +1670,6 @@ etiquette_cases <- local({
       note = "data-frame form returns a numeric vector (metres), one per row; refuses a lazy table by design."
     ),
     list(
-      fn = "rb_calc_duration",
-      main = "x",
-      args = function() {
-        d <- tibble::tibble(
-          T1 = utc(c("2007-06-04 14:03:36", "2007-06-08 07:40:43", NA)),
-          T2 = utc(c("2007-06-07 05:25:45", "2007-06-09 10:02:21", NA)),
-          .rid = 1:3
-        )
-        list(x = d, from = quote(T1), to = quote(T2))
-      },
-      shape = "same",
-      lazy = TRUE,
-      sf = FALSE,
-      note = "table form; from/to are tidy-eval column names (passed as symbols)."
-    ),
-    list(
-      fn = "rb_add_timestamp",
-      main = "data",
-      args = function() {
-        d <- tibble::tibble(
-          date = c("14/09/2025", "15/09/2025", "16/09/2025"),
-          clock = c("15:30:00", "00:00:00", "23:59:59"),
-          .rid = 1:3
-        )
-        list(data = d, date = quote(date), time = quote(clock), tz = "UTC")
-      },
-      shape = "same",
-      lazy = FALSE,
-      sf = FALSE,
-      note = "refuses a lazy table by design (\"collect a lazy table first\")."
-    ),
-    list(
       fn = "rb_summarise_track",
       main = "d",
       args = function() {
@@ -1729,41 +1689,8 @@ etiquette_cases <- local({
       sf = FALSE,
       note = "one summary row (per group); drops every input column by design. Lazy: dbplyr warns once that NAs are removed."
     ),
-    list(
-      fn = "rb_peek",
-      main = "d",
-      args = function() {
-        d <- tibble::tibble(
-          .rid = 1:12,
-          speed = c(3, 3, 4, 30, 3, 3, 3, 3, 3, 25, 3, 3)
-        )
-        list(d = d, what = quote(speed), threshold = 20)
-      },
-      shape = "subset",
-      lazy = TRUE,
-      sf = FALSE,
-      note = "selects by .rid +-2 of the rows over the threshold, so .rid must be the row number in sorted order; adds `whacky`."
-    ),
 
     # Eflalo / MFRI logbook helpers ----------------------------------------------------------------------------------
-    list(
-      fn = "rb_sum_across",
-      main = "d",
-      args = function() {
-        d <- tibble::tibble(
-          id = 1:3,
-          LE_KG_COD = c(1, 2, 3),
-          LE_KG_HAD = c(0, 1, 0),
-          LE_KG_HER = c(2, 1, 2),
-          .rid = 1:3
-        )
-        list(d = d, prefix = "LE_KG")
-      },
-      shape = "same",
-      lazy = FALSE,
-      sf = FALSE,
-      note = "drops the summed columns (remove = TRUE)."
-    ),
     list(
       fn = "rb_check_trip_crosses_year",
       main = "eflalo",
@@ -1822,30 +1749,6 @@ etiquette_cases <- local({
       sf = TRUE,
       sf_only = TRUE,
       note = "main must be sf (or sfc) POINTs in the polygons' CRS; returns a logical vector, one per point."
-    ),
-    list(
-      fn = "rb_keep_in_polygons",
-      main = "points",
-      args = function() {
-        list(points = fresh(dk_points), polygons = fresh(dk_polygons))
-      },
-      shape = "subset",
-      lazy = FALSE,
-      sf = TRUE,
-      sf_only = TRUE,
-      note = "main must be sf (or sfc) POINTs; a plain data frame, data.table or lazy table is not meaningful."
-    ),
-    list(
-      fn = "rb_drop_in_polygons",
-      main = "points",
-      args = function() {
-        list(points = fresh(dk_points), polygons = fresh(dk_polygons))
-      },
-      shape = "subset",
-      lazy = FALSE,
-      sf = TRUE,
-      sf_only = TRUE,
-      note = "main must be sf (or sfc) POINTs; a plain data frame, data.table or lazy table is not meaningful."
     ),
     list(
       fn = "rb_map_tiles_table",
