@@ -7,7 +7,7 @@
 rb_activity(pings, gears = NULL, save_to = NULL)
 }
 \arguments{
-\item{pings}{The pings from \code{\link[=rb_voyage]{rb_voyage()}}: a data frame or a lazy DuckDB table with \code{vid}, \code{time}, \code{lon}, \code{lat}, \code{speed}
+\item{pings}{The pings from \code{\link[=rb_gear]{rb_gear()}}: a data frame or a lazy DuckDB table with \code{vid}, \code{time}, \code{lon}, \code{lat}, \code{speed}
 (knots), \code{voyage_id} and \code{gear}. If they have a column \code{fishing}, its answers are kept and only the empty ones filled.
 Flagged pings are left out, and get empty columns. Hand in all of a vessel's voyages together: its speeds are read from
 them all, and nets are hauled on a later voyage than they were set.}
@@ -101,6 +101,7 @@ Other rows of the flow:
 \code{\link[=rb_clock]{rb_clock()}},
 \code{\link[=rb_effort]{rb_effort()}},
 \code{\link[=rb_flag]{rb_flag()}},
+\code{\link[=rb_gear]{rb_gear()}},
 \code{\link[=rb_port]{rb_port()}},
 \code{\link[=rb_record]{rb_record()}},
 \code{\link[=rb_voyage]{rb_voyage()}}

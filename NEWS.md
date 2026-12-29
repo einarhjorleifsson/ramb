@@ -1,3 +1,9 @@
+# ramb 2026.12.29.6
+
+- `rb_gear()`, the gear row of the flow diagram: the gear of each ping at sea, from its logbook record, the other records of
+  the voyage, or the landings the voyage went to. Where a voyage's records are of different kinds of gear, a ping outside
+  them gets none.
+
 # ramb 2026.12.29.5
 
 - `rb_record()`, the record row of the flow diagram: which logbook record and which landing each ping belongs to. It takes

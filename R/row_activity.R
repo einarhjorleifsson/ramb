@@ -47,7 +47,7 @@
 #'
 #' With a ping an hour or less often the short parts fall between the pings.
 #'
-#' @param pings The pings from [rb_voyage()]: a data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat`, `speed`
+#' @param pings The pings from [rb_gear()]: a data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat`, `speed`
 #'   (knots), `voyage_id` and `gear`. If they have a column `fishing`, its answers are kept and only the empty ones filled.
 #'   Flagged pings are left out, and get empty columns. Hand in all of a vessel's voyages together: its speeds are read from
 #'   them all, and nets are hauled on a later voyage than they were set.
@@ -246,7 +246,8 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
   LA = "purse"
 )
 
-# Which kind each gear of the pings is: a data frame `gear`, `rb_kind`, the gears not known left out, with a warning
+# Which kind each gear of the pings is: a data frame `gear`, `rb_kind`, the gears not known left out, with a warning that
+# says what follows (`then`; NULL for none)
 .rb_gear_kinds <- function(
   p,
   gears,
@@ -306,7 +307,7 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
     }
     kind <- as.character(gears$gear_class[match(g, gears$gear)])
   }
-  if (anyNA(kind)) {
+  if (anyNA(kind) && !is.null(then)) {
     rlang::warn(c(
       sprintf(
         "The kind of gear is not known for: %s.",

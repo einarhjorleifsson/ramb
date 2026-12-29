@@ -88,13 +88,22 @@
     after = "rb_voyage"
   ),
   .rb_step(
+    "rb_gear",
+    "gear",
+    "row",
+    "pings",
+    c("vid", "time", "voyage_id"),
+    c("gear", "gear_basis"),
+    after = "rb_record"
+  ),
+  .rb_step(
     "rb_activity",
     "activity",
     "row",
     "pings",
     c("vid", "time", "lon", "lat", "speed", "voyage_id", "gear"),
     c("activity", "activity_basis", "section", "fishing", "fishing_basis"),
-    after = "rb_record"
+    after = "rb_gear"
   ),
   .rb_step(
     "rb_effort",
