@@ -73,12 +73,15 @@ that logs two times may mean the tow (\code{t2}, \code{t3}) or the whole operati
 \strong{The landing.} \code{landing_basis} is \code{"record"} where a logbook record says which landing it went to, and \code{"track"} where
 the landing is the vessel's next: it came from the voyages after the stop of the landing before, up to its own stop. A
 landing's stop is a voyage's end in the landing's port on its day; else any stop that day; else the last one before. In
-Iceland in 2017 and 2019 the rule alone found 94 and 93 \% of the voyages that the logbook ties to a landing. It needs the time of
+Iceland in 2017 and 2019 the rule alone found 96 \% of the voyages that the logbook ties to a landing. It needs the time of
 day in \code{date} for a vessel that lands and is out again on the same day: with the day alone it takes the later stop.
 
 A voyage that ended more than three days before the landing did not bring its catch: the vessel was more likely out
 again on a voyage the track lacks. Where a catch may wait longer, such as one frozen on board, give the days in
 \code{max_days}. A landing that a record names is never judged by the days.
+
+Longlines, nets and pots may be set on one voyage and hauled on another. The landing goes to the voyage that hauled them,
+and a voyage on which the logbook has only the setting goes to no landing.
 
 \strong{Where several claim a ping}, two date-only records on one day or two landings at one stop, the id is empty and
 \code{n_records} or \code{n_landings} says how many. The files behind the row have them all.

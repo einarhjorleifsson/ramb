@@ -1,3 +1,9 @@
+# ramb 2026.12.29.11
+
+- `rb_record()`: longlines, nets and pots set on one voyage and hauled on another: the landing goes to the voyage that hauled
+  them. The track could until now give it to the voyage that only set them. A landing with no other voyage is `"only_set"` in
+  `landing_voyage.parquet`, and the pings of a setting have the landing of their own voyage, not of their haul.
+
 # ramb 2026.12.29.10
 
 - `rb_record()`: a voyage that ended more than three days before a landing did not bring its catch, and a landing with no

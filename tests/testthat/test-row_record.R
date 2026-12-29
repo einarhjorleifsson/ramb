@@ -255,6 +255,55 @@ test_that("a voyage that ended too long before the landing did not bring its cat
   expect_equal(got(logbook = b), c(11, NA, 12, 13))
 })
 
+test_that("nets set on one voyage and hauled on the next go to the landing of the hauling", {
+  p <- rbind(
+    sea("01 06:00", "01 12:00", 1),
+    sea("02 06:00", "02 12:00", 2),
+    sea("03 06:00", "03 12:00", 3),
+    sea("04 06:00", "04 12:00", 4)
+  )
+  b <- log1(
+    1:2,
+    "GNS",
+    c("02", "03"),
+    t1 = ts(c("02 08:00", "03 10:00")),
+    t2 = ts(c("02 09:00", "03 11:00")),
+    t3 = ts(c("03 07:00", "04 07:00")),
+    t4 = ts(c("03 09:00", "04 09:00"))
+  )
+  L <- data.frame(
+    landing_id = 20:22,
+    vid = 1,
+    date = as.Date(ts(c("01", "03", "04"))),
+    port_id = 7
+  )
+  dir <- withr::local_tempdir()
+  got <- function(...) {
+    r <- rb_record(p, ..., save_to = dir)
+    unname(vapply(
+      split(r$landing_id, r$voyage_id),
+      function(x) if (length(unique(x)) == 1) x[1] else -1L,
+      0L
+    ))
+  }
+  # without the logbook nothing says that the second voyage only set
+  expect_equal(got(landings = L), c(20, 21, 21, 22))
+  # whether the records name their landing or the track has to tell
+  expect_equal(got(b, L), c(20, NA, 21, 22))
+  expect_equal(got(transform(b, landing_id = 21:22), L), c(20, NA, 21, 22))
+  expect_equal(got(transform(b, landing_id = 21:22)), c(NA, NA, 21, 22))
+  # a landing with no other voyage says why it has none
+  got(
+    b,
+    rbind(L, transform(L[1, ], landing_id = 23L, date = as.Date(ts("02"))))
+  )
+  v <- as.data.frame(rb_read_parquet(file.path(dir, "landing_voyage.parquet")))
+  expect_equal(v$reason[v$landing_id == 23], "only_set")
+  # nor does the landing of a haul that the track lacks go to the voyage of its setting
+  r <- rb_record(p[p$voyage_id < 4, ], transform(b, landing_id = 21:22))
+  expect_false(22 %in% r$landing_id)
+})
+
 test_that("the landing a record names comes before the track", {
   p <- rbind(
     sea("01 06:00", "01 18:00", 1),
