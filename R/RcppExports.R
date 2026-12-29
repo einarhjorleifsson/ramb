@@ -17,6 +17,18 @@ cnr_join_cpp <- function(grp, s, e, port_from, port_to, coast_s, coast_e, time, 
     .Call(`_ramb_cnr_join_cpp`, grp, s, e, port_from, port_to, coast_s, coast_e, time, join_h)
 }
 
+voyage_path_cpp <- function(E, gap, P, first, start) {
+    .Call(`_ramb_voyage_path_cpp`, E, gap, P, first, start)
+}
+
+voyage_likelihood_cpp <- function(E, gap, P, first, start) {
+    .Call(`_ramb_voyage_likelihood_cpp`, E, gap, P, first, start)
+}
+
+voyage_closing_cpp <- function(e, x, y, voyage) {
+    .Call(`_ramb_voyage_closing_cpp`, e, x, y, voyage)
+}
+
 whack_forward_cpp <- function(lon, lat, time, ms_max, max_gap_sec, min_dt, feed = as.integer( c()), noise_m = 0) {
     .Call(`_ramb_whack_forward_cpp`, lon, lat, time, ms_max, max_gap_sec, min_dt, feed, noise_m)
 }

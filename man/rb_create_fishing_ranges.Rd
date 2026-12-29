@@ -85,9 +85,11 @@ setting). Where the densest mode is the fastest, the densest below it is taken a
 }
 
 The lower bound is 0, since a static gear can be hauled with the vessel all but still, unless \code{towed} is \code{TRUE}
-for the group: then it is the lowest point between the working mode and the densest mode below it (stopped or
-drifting), since a towed gear cannot be towed at drifting speed. Under \code{"valley"} the working mode is the
-densest mode below the valley.
+for the group. A towed gear is towed at a steady speed, so its range is the peak round the working mode: down and
+up to where the density has fallen to a tenth of its top, and never past the lowest point between the mode and the
+densest mode either side. That is the tow itself; shooting and hauling back are mostly slower. On four years of a
+national fleet's logged tows a fifth to a fifteenth did about as well as a tenth. Under \code{"valley"} the working mode
+is the densest mode below the valley.
 \item \strong{none}: no source gives a range, and \code{range_note} says why.
 }
 

@@ -675,6 +675,17 @@ etiquette_cases <- local({
       note = "a row of the flow; the pings as rb_port() gives them."
     ),
     list(
+      fn = "rb_activity",
+      main = "pings",
+      args = function() {
+        list(pings = dplyr::mutate(fresh(dk), speed = 3, voyage_id = 1L, gear = "OTB"))
+      },
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow; `gears` may be lazy too."
+    ),
+    list(
       fn = "rb_effort",
       main = "pings",
       args = function() {

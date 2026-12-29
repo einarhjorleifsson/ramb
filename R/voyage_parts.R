@@ -1,0 +1,522 @@
+# voyage_parts.R — a voyage read whole, from port to port: which part of it is each ping in?
+#
+# The voyage model of the package fishymodel (2026.12.28.1, 745f93e; fishycode decisions 457 and 461), moved here
+# 2026-12-29 (fishycode plan 099), internal: rb_activity() is its only caller. It is a hidden Markov model whose states
+# have names beforehand, whose order is told rather than learned, and in which a part is seldom very short.
+#
+# Two things are read from the track itself. The first is the boat's two speeds, its cruising speed and the speed of its
+# work, each the peak of its own speeds over all the voyages given; the speeds of the other parts are placed from those two
+# by a word. The second is how long the work lasts: a tow, or the hauling of a line, may last from an eighth to four times
+# what the table says, and for each voyage the length is taken under which its track is most likely. The most likely
+# sequence of parts is then found for the whole voyage at once, in continuous time: the pings need not be evenly spaced.
+#
+# Left behind in fishymodel: a user's own lengths and speed range, and its reading of nets, pots and other gear, for which
+# the boat's own speeds alone did better (.rb_read_by_speed()).
+#
+# Drafted with AI assistance (Claude); not yet checked by a person.
+
+# What a gear's voyage is made of: how fast each part goes in words, how long it lasts, roughly and set by eye, and what
+# may follow what (a row's shares are of what comes after it). `steps`: two or more where a very short stay is unlikely.
+.rb_voyage_table <- function(kind) {
+  part <- function(
+    part,
+    word,
+    speed,
+    minutes,
+    steps = 1,
+    starts = FALSE,
+    operation = TRUE
+  ) {
+    data.frame(part, word, speed, minutes, steps, starts, operation)
+  }
+  outside <- function(running, slow, lying) {
+    rbind(
+      part(
+        "running",
+        "steaming",
+        "cruising",
+        running,
+        starts = TRUE,
+        operation = FALSE
+      ),
+      part(
+        "slow running",
+        "steaming",
+        "between",
+        slow,
+        starts = TRUE,
+        operation = FALSE
+      ),
+      part(
+        "lying",
+        "waiting",
+        "hardly moving",
+        lying,
+        starts = TRUE,
+        operation = FALSE
+      )
+    )
+  }
+  if (kind == "seine") {
+    # laid out at cruising speed, closed at the work's and hauled in with the boat hardly moving
+    parts <- rbind(
+      outside(90, 20, 60),
+      part("shooting", "setting", "cruising", 14, 2),
+      part("towing", "towing", "work", 28, 3),
+      part("hauling", "hauling", "hardly moving", 18, 2)
+    )
+    shares <- rbind(
+      c(0, .3, .1, .6, 0, 0),
+      c(.5, 0, .2, .3, 0, 0),
+      c(.5, .3, 0, .2, 0, 0),
+      c(0, 0, 0, 0, 1, 0),
+      c(0, 0, 0, 0, 0, 1),
+      c(.3, .15, .1, .45, 0, 0)
+    )
+    work <- "towing"
+    kn <- c(8, 2)
+  } else if (kind == "line") {
+    # once the line is out the vessel waits, or runs back to it, until it hauls: the same set, in the same voyage
+    parts <- rbind(
+      outside(90, 20, 90),
+      part("setting", "setting", "below cruising", 110, 4, starts = TRUE),
+      part("back to the line", "steaming", "below cruising", 20),
+      part("waiting", "waiting", "below the work", 120),
+      part("hauling", "hauling", "work", 240, 2)
+    )
+    shares <- rbind(
+      c(0, .25, .2, .5, 0, 0, .05),
+      c(.4, 0, .2, .35, 0, 0, .05),
+      c(.45, .25, 0, .25, 0, 0, .05),
+      c(0, 0, 0, 0, .5, .4, .1),
+      c(0, 0, 0, 0, 0, .35, .65),
+      c(0, 0, 0, 0, .6, 0, .4),
+      c(.4, .15, .15, .05, .2, .05, 0)
+    )
+    work <- "hauling"
+    kn <- c(9, 1.5)
+  } else {
+    # a trawl or a dredge: shooting is a step above the tow, and hauling back is slower than it
+    m <- if (kind == "dredge") c(4, 40, 5) else c(12, 200, 18)
+    parts <- rbind(
+      outside(90, 20, 60),
+      part("shooting", "setting", "above the work", m[1], 2),
+      part("towing", "towing", "work", m[2], 2),
+      part("hauling", "hauling", "below the work", m[3], 2)
+    )
+    shares <- rbind(
+      c(0, .3, .1, .6, 0, 0),
+      c(.4, 0, .1, .5, 0, 0),
+      c(.4, .3, 0, .3, 0, 0),
+      c(0, 0, 0, 0, 1, 0),
+      c(0, 0, 0, 0, 0, 1),
+      c(.25, .2, .1, .45, 0, 0)
+    )
+    work <- "towing"
+    kn <- c(if (kind == "pelagic") 11 else 10, if (kind == "dredge") 2 else 3.7)
+  }
+  dimnames(shares) <- list(parts$part, parts$part)
+  list(
+    parts = parts,
+    follows = shares,
+    work = work,
+    usual_kn = c(cruising = kn[1], work = kn[2])
+  )
+}
+
+.rb_vp_steady <- .2 # the spread of the log of a speed: cruising and towing are steady, everything else is loose
+.rb_vp_loose <- .5
+
+# a word placed between the work's speed and cruising, in proportion
+.rb_vp_place_speed <- function(word, work, cruise) {
+  up <- function(share) work^(1 - share) * cruise^share
+  unname(c(
+    cruising = cruise,
+    `below cruising` = up(2 / 3),
+    between = up(1 / 2),
+    `above the work` = up(1 / 3),
+    work = work,
+    `below the work` = work / 2,
+    `hardly moving` = work / 4
+  )[word])
+}
+
+# The peak of a vessel's speeds inside a range, and how wide it is. peak = FALSE takes the end of the range where the speeds
+# still rise there: a boat that works a little outside it. peak = TRUE does not, for the cruising speed, where that end is
+# only the slope of the work's own peak
+.rb_vp_own_speed <- function(kn, lo, hi, peak = FALSE) {
+  v <- log(kn[kn > .05])
+  if (length(v) < 50 || !any(v > log(lo) & v < log(hi))) {
+    return(c(kn = NA, sd = NA))
+  }
+  d <- stats::density(v, bw = .9 * stats::sd(v) * length(v)^-.2, n = 2048)
+  inside <- which(d$x >= log(lo) & d$x <= log(hi))
+  if (peak) {
+    inside <- inside[inside > 1 & inside < 2048]
+    inside <- inside[
+      d$y[inside] >= d$y[inside - 1] & d$y[inside] >= d$y[inside + 1]
+    ]
+  }
+  if (!length(inside)) {
+    return(c(kn = NA, sd = NA))
+  }
+  top <- inside[which.max(d$y[inside])]
+  a <- top
+  while (a > 1 && d$y[a] > d$y[top] / 10 && d$y[a - 1] <= d$y[a]) {
+    a <- a - 1
+  }
+  b <- top
+  while (b < 2048 && d$y[b] > d$y[top] / 10 && d$y[b + 1] <= d$y[b]) {
+    b <- b + 1
+  }
+  c(kn = exp(d$x[top]), sd = (d$x[b] - d$x[a]) / 4.29)
+}
+
+# the matrix exponential, by scaling and squaring
+.rb_vp_matrix_exp <- function(A) {
+  s <- max(0, ceiling(log2(max(rowSums(abs(A))) + 1e-9)) + 4)
+  A <- A / 2^s
+  R <- term <- diag(nrow(A))
+  for (k in 1:8) {
+    term <- term %*% A / k
+    R <- R + term
+  }
+  for (k in seq_len(s)) {
+    R <- R %*% R
+  }
+  R
+}
+
+# How many times as long as the table says the work may last on a voyage
+.rb_vp_times <- 2^(-3:2)
+
+# The chance (log) of going from one step of a part to another over each of `gaps` half-minutes
+.rb_vp_moves <- function(p, follows, gaps) {
+  sub <- rep(seq_len(nrow(p)), p$steps)
+  last <- cumsum(p$steps)
+  first <- last - p$steps + 1
+  Q <- matrix(0, length(sub), length(sub))
+  for (i in seq_along(sub)) {
+    s <- sub[i]
+    rate <- p$steps[s] / p$minutes[s]
+    if (i < last[s]) {
+      Q[i, i + 1] <- rate
+    } else {
+      Q[i, first] <- Q[i, first] + rate * follows[s, ]
+    }
+    Q[i, i] <- Q[i, i] - rate
+  }
+  lapply(gaps, function(g) {
+    log(pmax(.rb_vp_matrix_exp(Q * max(g, .2) / 2), 1e-12))
+  })
+}
+
+# One vessel's voyages: the part of each ping, and the speeds they were read at. `d` is in time order, its voyage_id whole
+# numbers; `range` is where the peak of the work's speed is looked for, and `usual_work` its speed where none is seen (the
+# seine takes neither: it closes at 2 knots). `near` and `set_line`, what the track's shape says, are the function's own,
+# for its later readings.
+.rb_read_voyages <- function(
+  d,
+  gear,
+  range = c(0, Inf),
+  usual_work = NA,
+  near = NULL,
+  set_line = NULL
+) {
+  table <- .rb_voyage_table(gear)
+  p <- table$parts
+  follows <- table$follows
+  # a longline is read three times: the first reading finds the hauling, which then witnesses the setting, and the line set
+  # then witnesses its own hauling
+  if (gear == "line" && is.null(near)) {
+    near <- .rb_vp_to_later_haul(
+      d,
+      .rb_read_voyages(d, gear, range, usual_work, near = NA)$part == "hauling"
+    )
+    set_line <- .rb_vp_to_set_line(
+      d,
+      .rb_read_voyages(d, gear, range, usual_work, near = near)$part ==
+        "setting"
+    )
+  }
+  # the boat's two speeds, and every part placed from them by its word
+  work <- table$usual_kn[["work"]]
+  cruise <- table$usual_kn[["cruising"]]
+  p$sd <- ifelse(
+    p$part %in% c("running", "towing"),
+    .rb_vp_steady,
+    .rb_vp_loose
+  )
+  if (gear != "seine") {
+    if (!is.na(usual_work)) {
+      work <- usual_work
+    }
+    own <- .rb_vp_own_speed(d$speed, range[1], range[2])
+    if (!is.na(own[["kn"]])) {
+      work <- own[["kn"]]
+      if (gear %in% c("trawl", "dredge")) {
+        p$sd[p$part == "towing"] <- min(.35, max(.08, own[["sd"]]))
+      }
+    }
+  }
+  above <- switch(gear, line = c(7, 14), seine = c(5, 16), c(1.6 * work, 16))
+  run <- .rb_vp_own_speed(d$speed, above[1], above[2], peak = TRUE)[["kn"]]
+  if (!is.na(run)) {
+    cruise <- run
+  }
+  p$kn <- .rb_vp_place_speed(p$speed, work, cruise)
+  # the setting's speed as the boat shows it over ground where it hauls later, where there is enough of it to see
+  if (gear == "line" && length(near) > 1) {
+    seen <- near < 200 & d$speed > 3.5 & d$speed < 10
+    if (sum(seen) >= 50) {
+      p$kn[p$speed == "below cruising"] <- stats::median(d$speed[seen])
+    }
+    p$kn[1] <- max(cruise, 1.1 * p$kn[p$part == "setting"])
+  }
+
+  new <- c(TRUE, diff(d$voyage_id) != 0)
+  gap <- as.integer(pmin(119, round(c(0, diff(d$e)) / 30))) # by half-minutes, an hour at most
+  gaps <- sort(unique(gap))
+  gap <- match(gap, gaps) - 1L
+
+  # how well each ping fits each part: its speed, with room for a stray one, and what the shape of the track says
+  lv <- log(pmax(d$speed, .05))
+  E <- vapply(
+    seq_len(nrow(p)),
+    function(s) {
+      log(
+        .98 *
+          stats::dnorm(lv, log(p$kn[s]), p$sd[s]) +
+          .02 * stats::dunif(lv, log(.05), log(25))
+      )
+    },
+    numeric(length(lv))
+  )
+  E <- matrix(E, ncol = nrow(p))
+  if (length(near) > 1) {
+    lr <- .rb_vp_witness_weight *
+      log(
+        .rb_vp_near_share / .rb_vp_near_share[rep(1, nrow(.rb_vp_near_share)), ]
+      )[, .rb_vp_near_class(near)]
+    says <- c(
+      running = "running",
+      `slow running` = "running",
+      lying = "lying",
+      waiting = "lying",
+      setting = "setting"
+    )
+    for (w in names(says)) {
+      E[, p$part == w] <- E[, p$part == w] + lr[says[[w]], ]
+    }
+  }
+  if (!is.null(set_line)) {
+    k <- findInterval(set_line$near, c(0, 200, 500, 1000, 2000)) +
+      5 * (set_line$along > .3)
+    lr <- .rb_vp_witness_weight *
+      log(.rb_vp_line_share["hauling", ] / .rb_vp_line_share["not", ])[k]
+    # near the line speaks for hauling; far from it says nothing, since the setting may have been missed
+    E[, p$part == "hauling"] <- E[, p$part == "hauling"] +
+      pmax(dplyr::coalesce(lr, 0), 0)
+  }
+  if (gear == "seine") {
+    xy <- .rb_vp_to_metres(d)
+    k <- findInterval(
+      voyage_closing_cpp(d$e, xy[, 1], xy[, 2], d$voyage_id),
+      c(0, .1, .2, .35, .6)
+    )
+    lr <- .rb_vp_witness_weight *
+      log(.rb_vp_loop_share["operation", ] / .rb_vp_loop_share["not", ])[k]
+    # that no ring is seen speaks against a set only where the pings are close enough to show one: 5 minutes or less
+    spacing <- stats::ave(d$e, d$voyage_id, FUN = function(e) {
+      if (length(e) > 1) stats::median(diff(e)) else Inf
+    })
+    lr <- ifelse(spacing > 300, pmax(lr, 0), lr)
+    for (w in which(p$operation)) {
+      E[, w] <- E[, w] + lr
+    }
+  }
+  # each part as so many steps in a row, so that a stay is seldom very short
+  sub <- rep(seq_len(nrow(p)), p$steps)
+  E <- E[, sub, drop = FALSE]
+  start <- log(ifelse(p$starts[sub], 1, 1e-6))
+  # how long the work lasts is the voyage's own: of the lengths tried, the one under which its track is most likely
+  voyage <- cumsum(new)
+  P <- lapply(.rb_vp_times, function(times) {
+    p$minutes[p$part == table$work] <- p$minutes[p$part == table$work] * times
+    .rb_vp_moves(p, follows, gaps)
+  })
+  L <- vapply(
+    P,
+    function(P) voyage_likelihood_cpp(E, gap, P, new, start),
+    numeric(max(voyage))
+  )
+  best <- max.col(
+    matrix(L, ncol = length(.rb_vp_times)),
+    ties.method = "first"
+  )[voyage]
+  path <- integer(length(gap))
+  for (b in unique(best)) {
+    i <- best == b
+    path[i] <- voyage_path_cpp(
+      E[i, , drop = FALSE],
+      gap[i],
+      P[[b]],
+      new[i],
+      start
+    )
+  }
+  list(
+    part = p$part[sub[path + 1]],
+    word = p$word[sub[path + 1]],
+    operation = p$operation[sub[path + 1]],
+    kn = c(cruising = p$kn[1], work = p$kn[p$part == table$work])
+  )
+}
+
+# What the shape of a boat's own track says of the gear: used by .rb_read_voyages() and .rb_read_by_speed(). `d` is one vessel in
+# time order: voyage_id (whole numbers), e (seconds), speed (knots), lon, lat.
+
+# metres east and north, near enough for the distance between pings of one vessel
+.rb_vp_to_metres <- function(d) {
+  cbind(d$lon * cos(d$lat * pi / 180), d$lat) * 111200
+}
+
+# Setting shows by what comes later: the vessel hauls along the same track. For each ping, the metres to the nearest place
+# where the vessel hauls (a stretch of five pings or more) within the next `hours`, on this voyage or a later one, and not
+# sooner than `after` hours
+.rb_vp_to_later_haul <- function(d, hauling, hours = 72, after = 0) {
+  xy <- .rb_vp_to_metres(d)
+  near <- rep(Inf, nrow(d))
+  r <- rle(hauling)
+  end <- cumsum(r$lengths)
+  start <- end - r$lengths + 1
+  for (k in which(r$values & r$lengths >= 5 & start > 1)) {
+    i <- findInterval(d$e[start[k]] - hours * 3600, d$e) + 1
+    j <- if (after > 0) {
+      findInterval(d$e[start[k]] - after * 3600, d$e)
+    } else {
+      start[k] - 1
+    }
+    if (i > j) {
+      next
+    }
+    before <- i:j
+    before <- before[!hauling[before]]
+    if (!length(before)) {
+      next
+    }
+    m <- RANN::nn2(
+      xy[start[k]:end[k], , drop = FALSE],
+      xy[before, , drop = FALSE],
+      k = 1
+    )$nn.dists[, 1]
+    near[before] <- pmin(near[before], m)
+  }
+  near
+}
+
+# The line just set shows its hauling: it is hauled before the next is laid. For each ping after a setting of half an hour
+# or more, until the next one or the voyage's end: the metres to that line, and how far the boat has moved along it over
+# half an hour either side, as a share of the ground it covered
+.rb_vp_to_set_line <- function(d, setting) {
+  xy <- .rb_vp_to_metres(d)
+  out <- data.frame(near = rep(NA_real_, nrow(d)), along = NA_real_)
+  r <- dplyr::consecutive_id(d$voyage_id, setting)
+  start <- which(!duplicated(r))
+  end <- c(start[-1] - 1, nrow(d))
+  k <- setting[start] & d$e[end] - d$e[start] >= 1800
+  start <- start[k]
+  end <- end[k]
+  last <- length(d$voyage_id) + 1 - match(d$voyage_id, rev(d$voyage_id))
+  for (i in seq_along(start)) {
+    to <- min(last[end[i]], c(start, Inf)[i + 1] - 1)
+    if (to - end[i] < 3) {
+      next
+    }
+    line <- xy[start[i]:end[i], ]
+    at <- c(0, cumsum(sqrt(rowSums(diff(line)^2))))
+    if (max(at) < 1000) {
+      next
+    }
+    points <- seq(0, max(at), by = 100)
+    line <- cbind(
+      stats::approx(at, line[, 1], points, ties = "ordered")$y,
+      stats::approx(at, line[, 2], points, ties = "ordered")$y
+    )
+    p <- (end[i] + 1):to
+    nn <- RANN::nn2(line, xy[p, ], k = 1)
+    ground <- c(0, cumsum(sqrt(rowSums(diff(xy[p, ])^2))))
+    a <- findInterval(d$e[p] - 1800, d$e[p], left.open = TRUE) + 1
+    b <- findInterval(d$e[p] + 1800, d$e[p])
+    out$near[p] <- nn$nn.dists[, 1]
+    out$along[p] <- abs(points[nn$nn.idx[b, 1]] - points[nn$nn.idx[a, 1]]) /
+      pmax(ground[b] - ground[a], 200)
+  }
+  out
+}
+
+# How often each shape is seen, %, counted from Iceland's logbooks on half of the boats of 2018. No boat is recognisable.
+# By metres to a later haul (0, 150, 300, 600, 1000, 2000 and more): a longliner's pings, any but the hauling, and those
+# running, lying and setting
+.rb_vp_near_share <- rbind(
+  any = c(16.9, 11.9, 9.3, 5.0, 5.9, 50.9),
+  running = c(3.2, 2.2, 1.9, 1.0, 1.8, 89.9),
+  lying = c(13.5, 14.4, 16.1, 11.6, 14.6, 29.8),
+  setting = c(45.2, 26.1, 13.8, 3.8, 2.8, 8.3)
+)
+.rb_vp_near_class <- function(m) {
+  findInterval(m, c(0, 150, 300, 600, 1000, 2000))
+}
+# by metres to the line just set (0, 200, 500, 1000, 2000 and more), first not moving along it, then moving along it
+.rb_vp_line_share <- rbind(
+  hauling = c(1.4, .9, .7, .6, 1.8, 59.4, 27.3, 5.5, 1.2, 1.1),
+  not = c(1.2, 2.1, 3, 4.7, 50.2, 10.2, 7.9, 5.9, 5.2, 9.5)
+)
+# by how nearly a demersal seiner's track closes: a way back under .1, .2, .35, .6 of the ground covered, or none
+.rb_vp_loop_share <- rbind(
+  operation = c(61.4, 16.6, 9.3, 6.7, 5.9),
+  not = c(14.1, 5.4, 5.4, 8.9, 66.2)
+)
+# neighbouring pings see the same shape and are not separate witnesses, so each counts for less than one
+.rb_vp_witness_weight <- .5
+
+# A gear whose work the boat's own speeds tell better than the whole voyage does: nets, pots, jigs and the rest. `d$smooth`
+# is the speed over ten minutes either side, `range` the vessel's own. A net's setting is named by its place: at speed,
+# within 300 metres of where the boat hauls 4 to 120 hours later, on this voyage or a later one; by the majority over five
+# minutes either side, so that a single ping does not make a setting (fishycode decision 454).
+.rb_read_by_speed <- function(d, gear, range) {
+  work <- d$smooth >= range[1] & d$smooth <= range[2]
+  word <- ifelse(work, if (gear == "jig") "jigging" else "hauling", "steaming")
+  if (gear == "nets") {
+    near <- .rb_vp_to_later_haul(d, work, hours = 120, after = 4)
+    fits <- !work & d$speed >= 3.5 & near < 300
+    from <- findInterval(d$e - 300.5, d$e)
+    to <- findInterval(d$e + 300, d$e)
+    n <- c(0, cumsum(fits))
+    word[!work & (n[to + 1] - n[from + 1]) / (to - from) >= .5] <- "setting"
+  }
+  list(
+    part = word,
+    word = word,
+    operation = word != "steaming",
+    kn = c(cruising = NA, work = NA)
+  )
+}
+
+# Outbound, operation, between and homebound, from which pings are part of an operation. A stretch of operation has to last
+# `min_s` seconds to count as the voyage's first or last. `voyage` numbers the voyages, whose pings stand together in time.
+.rb_voyage_sections <- function(voyage, e, operation, min_s = 600) {
+  r <- dplyr::consecutive_id(voyage, operation)
+  long <- operation &
+    stats::ave(e, r, FUN = max) - stats::ave(e, r, FUN = min) >= min_s
+  i <- match(voyage, unique(voyage))
+  a <- as.vector(tapply(ifelse(long, e, Inf), factor(i), min))[i]
+  b <- as.vector(tapply(ifelse(long, e, -Inf), factor(i), max))[i]
+  dplyr::case_when(
+    operation ~ "operation",
+    is.infinite(a) ~ "no operation",
+    e < a ~ "outbound",
+    e > b ~ "homebound",
+    TRUE ~ "between"
+  )
+}

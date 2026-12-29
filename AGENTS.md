@@ -7,7 +7,7 @@ fishing-activity flow. Functions are typically drafted in fishycode
 ## Naming
 
 - **No verb is a row of the flow diagram** (fishycode plan 099, decision 468):
-  `rb_clock()`, `rb_flag()`, `rb_port()`, `rb_voyage()`, `rb_effort()`. Pings in, the same
+  `rb_clock()`, `rb_flag()`, `rb_port()`, `rb_voyage()`, `rb_activity()`, `rb_effort()`. Pings in, the same
   pings out, columns added with a `_basis`; fixed column names, no choice of
   method; `save_to` writes the tables behind the row, and no function reads
   them back. What they share is in `R/row.R`. Every other name has a verb:

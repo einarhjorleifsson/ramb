@@ -43,7 +43,9 @@ test_that("mode: the upper bound between working and transit, a lower bound only
   # not told: 0 below, whatever the gear
   r0 <- rb_create_fishing_ranges(two, method = "mode")
   expect_equal(r0$speed_min_kn, c(0, 0))
-  expect_equal(r0$speed_max_kn, r$speed_max_kn)
+  expect_equal(r0$speed_max_kn[2], r$speed_max_kn[2])
+  # a towed gear's range is its peak down to a tenth, inside the low that ends it otherwise
+  expect_lt(r$speed_max_kn[1], r0$speed_max_kn[1])
 })
 
 test_that("valley: the best-scored low as the upper bound; towed takes the mode rule below the valley", {
@@ -55,12 +57,10 @@ test_that("valley: the best-scored low as the upper bound; towed takes the mode 
   expect_equal(r$mode_kn[2], 1.5, tolerance = 0.1)
   expect_equal(r$speed_min_kn[2], 0)
   # the trawler, stopped far below its towing on the log scale: Otsu's score parts stopped from the rest, as on the
-  # Icelandic trawlers of 2018 (fishycode plan 089 §2.4). The working mode below the valley is then stopped, with
-  # no mode below it
+  # Icelandic trawlers of 2018 (fishycode plan 089 §2.4). The working mode below the valley is then stopped
   expect_true(r$speed_max_kn[1] > 0.3 && r$speed_max_kn[1] < 3.5)
   expect_equal(r$mode_kn[1], 0.3, tolerance = 0.1)
-  expect_equal(r$speed_min_kn[1], 0)
-  expect_match(r$range_note[1], "no mode below the working mode")
+  expect_true(r$speed_min_kn[1] > 0 && r$speed_min_kn[1] < 0.3)
   # a trawler that drifts near its towing speed and steams much: the valley between towing and steaming, and the
   # lower bound between drifting and towing
   drifter <- sim_pings(

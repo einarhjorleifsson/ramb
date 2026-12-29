@@ -1,3 +1,12 @@
+# ramb 2026.12.29.3
+
+- `rb_activity()`, the activity row of the flow diagram: a word for what the vessel does (steaming, waiting, setting,
+  towing, hauling, jigging), the section of the voyage, and whether it is fishing. No speed is asked for: each vessel's
+  comes from its own speeds. The voyage model behind it came from the package fishymodel and is internal.
+- `rb_create_fishing_ranges()`: a towed gear's estimated range now ends, down and up, where the towing peak has fallen to a
+  tenth of its top. It was the lowest point between the peak and the next one, which took in much of the shooting.
+- New import: RANN, for the nearest place where a line was hauled.
+
 # ramb 2026.12.29.2
 
 - `rb_effort()`, the effort row of the flow diagram: the time each ping stands for, within its voyage and among the good

@@ -1,0 +1,446 @@
+# row_activity.R — the activity row of the flow diagram: what was the vessel doing?
+
+#' What was the vessel doing?
+#'
+#' A row of the fishing-activity flow. Every ping at sea gets a word for what the vessel does, the section of the voyage it
+#' lies in, and whether it is fishing.
+#'
+#' **The words**, the same for every gear: `"steaming"`, `"waiting"`, `"setting"`, `"towing"`, `"hauling"` and `"jigging"`.
+#' They say what the vessel does. What the gear does while the vessel is away, soaking, belongs to the set and not to a
+#' ping. Searching cannot be told from steaming here.
+#'
+#' **The section** is `"outbound"`, `"operation"`, `"between"` (two operations), `"homebound"`, or `"no operation"` for a
+#' voyage in which none was found.
+#'
+#' **Fishing** is towing for a trawl or a dredge, towing and hauling for a demersal seine, hauling for a longline, nets and
+#' pots, and jigging. Setting never is.
+#'
+#' **No speed is asked for.** Each vessel's fishing speed comes from its own speeds with that gear
+#' ([rb_create_fishing_ranges()]). A vessel with too few pings to show one, or whose own is far below that of the others
+#' with the same kind of gear, takes the middle one of the others.
+#'
+#' `activity_basis` says what answered:
+#'
+#' * `"voyage"`: the voyage read whole, for trawls, dredges, demersal seines and longlines. The parts have an order, such as
+#'   that a trawl is set, then towed, then hauled, and a part is seldom very short. For longlines and seines the shape of the
+#'   track speaks too;
+#' * `"speed"`: the vessel's fishing speed alone, for nets, pots, jigs and other gear, where it did better. A net's setting is
+#'   known by its place, where the vessel hauls hours or days later;
+#' * `"none"`: undecided. The gear is not known, or is one that no method here can read (a purse seine), or the ping has no
+#'   speed.
+#'
+#' `fishing_basis` says the same, or `"in_port"`, or `"given"` where the pings came with an answer of the user's own.
+#'
+#' @section How sure is it:
+#' Held against a national fleet's logged times, two years, the hours missed and added were 7 to 14 % of the logged hours for
+#' bottom trawls, 21 to 28 % for longlines, about a third for dredges and midwater trawls, and 23 to 43 % for nets. For
+#' demersal seines they were nearly as many as the logged hours. Some of it is the logbook's: it may enter the working day
+#' and not the hauling, or stop before the ropes are in. With a ping an hour or less often the short parts fall between the
+#' pings.
+#'
+#' @param pings The pings from [rb_voyage()]: a data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat`, `speed`
+#'   (knots), `voyage_id` and `gear`. If they have a column `fishing`, its answers are kept and only the empty ones filled.
+#'   Flagged pings are left out, and get empty columns. Hand in all of a vessel's voyages together: its speeds are read from
+#'   them all, and nets are hauled on a later voyage than they were set.
+#' @param gears Which kind of gear each of your gears is: `gear` and `gear_class`, one of `"trawl"` (any bottom trawl),
+#'   `"pelagic"` (midwater trawl), `"dredge"`, `"seine"` (demersal seine), `"line"` (longline), `"nets"` (set nets),
+#'   `"pots"`, `"jig"`, `"purse"` (purse seine) or `"other"`. `NULL`, the default, where `gear` holds these words or ICES
+#'   gear or metier codes, such as `OTB` or `OTB_DEF_>=120_0_0`.
+#' @param save_to A folder. The table behind the row is written there as `fishing_range.parquet`: for each vessel and kind of
+#'   gear the fishing speed (`speed_min`, `speed_max`, and `range_basis`: `"own"`, `"others"` or `"none"`), and, where the
+#'   voyage was read whole, the cruising speed and the speed of the work it was read at (`cruising_kn`, `work_kn`). The
+#'   default writes nothing.
+#'
+#' @return `pings`, the same rows in the same order, with `activity`, `activity_basis`, `section`, `fishing` (`TRUE`,
+#'   `FALSE`, or `NA` for undecided) and `fishing_basis`.
+#' @references
+#' Joo, R., et al. (2013) Hidden Markov models: the best models for forager movements? PLoS ONE 8, e71246.
+#' \doi{10.1371/journal.pone.0071246}
+#' @family rows of the flow
+#' @seealso [rb_effort()], the row after.
+#' @export
+#' @examples
+#' # an invented voyage, a ping a minute: out, the trawl set, towed for two hours and hauled, and home
+#' set.seed(1)
+#' kn <- rep(c(9, 4.5, 3, 1.2, 9), c(60, 10, 120, 12, 60)) * exp(rnorm(262, 0, 0.08))
+#' pings <- data.frame(
+#'   vid = 1, voyage_id = 1, gear = "OTB", time = as.POSIXct("2024-06-01", tz = "UTC") + 60 * seq_along(kn),
+#'   lon = -20 + cumsum(kn) / 60 / 26, lat = 64, speed = kn
+#' )
+#' out <- rb_activity(pings)
+#' table(out$activity, out$section)
+#' # the hours fished
+#' sum(rb_effort(out)$hours[out$fishing])
+rb_activity <- function(pings, gears = NULL, save_to = NULL) {
+  proto <- .rb_check_input(
+    pings,
+    "rb_activity",
+    types = c(
+      time = "time",
+      lon = "numeric",
+      lat = "numeric",
+      speed = "numeric"
+    )
+  )
+  have <- names(proto)
+  again <- intersect(
+    c("activity", "activity_basis", "section", "fishing_basis"),
+    have
+  )
+  if (length(again)) {
+    rlang::abort(c(
+      sprintf(
+        "`pings` already has %s.",
+        paste0("`", again, "`", collapse = ", ")
+      ),
+      i = "rb_activity() has probably been run on it already; drop those columns to run it again."
+    ))
+  }
+  given <- "fishing" %in% have
+  if (given && !is.logical(proto$fishing)) {
+    rlang::abort("`fishing` must be TRUE, FALSE or NA.")
+  }
+  .rb_save_dir(save_to)
+  con <- .rb_con_for(pings, gears)
+  .rb_scope()
+  p <- .rb_row_in(pings, con)
+  usable <- .rb_usable_sql(have)
+  kinds <- .rb_gear_kinds(p, gears)
+  kinds <- .rb_register(con, kinds)
+  # the pings to read, one a vessel and time, in the order they are read in. `rb_g` numbers a vessel with one kind of gear
+  x <- .rb_temp_table(
+    con,
+    sprintf(
+      "
+WITH a AS (SELECT DISTINCT ON (p.vid, p.time) p.vid, p.time, p.voyage_id, CAST(p.lon AS DOUBLE) AS lon,
+                  CAST(p.lat AS DOUBLE) AS lat, CAST(p.speed AS DOUBLE) AS speed, k.rb_kind
+           FROM (SELECT * FROM (%s) WHERE %s) p JOIN %s k ON k.gear = p.gear
+           WHERE p.voyage_id IS NOT NULL AND p.speed IS NOT NULL AND isfinite(p.speed) AND k.rb_kind <> 'purse'
+           ORDER BY p.vid, p.time),
+b AS (SELECT *, %s AS smooth FROM a)
+SELECT row_number() OVER (ORDER BY vid, rb_kind, time) AS rb_k, dense_rank() OVER (ORDER BY vid, rb_kind) AS rb_g, *,
+       epoch(time) AS e
+FROM b ORDER BY rb_k",
+      .rb_sql(p),
+      usable,
+      kinds,
+      sub(
+        "PARTITION BY vid",
+        "PARTITION BY vid, rb_kind, voyage_id",
+        .rb_speed_smooth_sql("speed", 600),
+        fixed = TRUE
+      )
+    )
+  )
+  groups <- .rb_activity_ranges(con, x)
+  read <- .rb_activity_read(con, x, groups)
+  if (!is.null(save_to)) {
+    own <- dplyr::left_join(read$kn, groups, by = "rb_g")
+    .rb_save(
+      dplyr::select(
+        own,
+        "vid",
+        gear_class = "rb_kind",
+        "speed_min",
+        "speed_max",
+        "range_basis",
+        "cruising_kn",
+        "work_kn"
+      ),
+      save_to,
+      "fishing_range",
+      con,
+      order = c("vid", "gear_class")
+    )
+  }
+  cols <- paste0(
+    "p.",
+    DBI::dbQuoteIdentifier(con, setdiff(colnames(p), "fishing")),
+    collapse = ", "
+  )
+  # what the user has said stands
+  own <- if (given) "p.rb_ok AND p.fishing IS NOT NULL" else "FALSE"
+  out <- dplyr::tbl(
+    con,
+    dplyr::sql(sprintf(
+      "
+SELECT %s, r.activity, CASE WHEN p.rb_ok AND p.voyage_id IS NOT NULL THEN coalesce(r.basis, 'none') END AS activity_basis,
+       r.section,
+       CASE WHEN %s THEN %s WHEN p.rb_ok AND p.voyage_id IS NULL THEN FALSE ELSE r.fishing END AS fishing,
+       CASE WHEN %s THEN 'given' WHEN p.rb_ok AND p.voyage_id IS NULL THEN 'in_port'
+            WHEN p.rb_ok THEN coalesce(r.basis, 'none') END AS fishing_basis
+FROM (SELECT *, coalesce(%s, FALSE) AS rb_ok, CASE WHEN rb_ok AND voyage_id IS NOT NULL THEN vid END AS rb_vid
+      FROM (%s)) p
+LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
+      cols,
+      own,
+      if (given) "p.fishing" else "NULL",
+      own,
+      usable,
+      .rb_sql(p),
+      read$table
+    ))
+  )
+  .rb_row_out(out, pings, con)
+}
+
+.rb_kinds <- c(
+  "trawl",
+  "pelagic",
+  "dredge",
+  "seine",
+  "line",
+  "nets",
+  "pots",
+  "jig",
+  "purse",
+  "other"
+)
+.rb_kinds_whole <- c("trawl", "pelagic", "dredge", "seine", "line")
+.rb_kinds_towed <- c("trawl", "pelagic", "dredge")
+
+# ICES gear codes, by the kind of gear
+.rb_kind_codes <- c(
+  OTB = "trawl",
+  OTT = "trawl",
+  PTB = "trawl",
+  TBB = "trawl",
+  TBN = "trawl",
+  TBS = "trawl",
+  OTG = "trawl",
+  TB = "trawl",
+  OTM = "pelagic",
+  PTM = "pelagic",
+  TM = "pelagic",
+  DRB = "dredge",
+  HMD = "dredge",
+  DRH = "dredge",
+  SDN = "seine",
+  SSC = "seine",
+  SPR = "seine",
+  SX = "seine",
+  LLS = "line",
+  LLD = "line",
+  LL = "line",
+  GNS = "nets",
+  GTR = "nets",
+  GTN = "nets",
+  GN = "nets",
+  GEN = "nets",
+  GND = "nets",
+  FPO = "pots",
+  LHP = "jig",
+  LHM = "jig",
+  PS = "purse",
+  PS1 = "purse",
+  PS2 = "purse",
+  LA = "purse"
+)
+
+# Which kind each gear of the pings is: a data frame `gear`, `rb_kind`, the gears not known left out, with a warning
+.rb_gear_kinds <- function(p, gears, call = rlang::caller_env()) {
+  g <- dplyr::pull(
+    dplyr::collect(dplyr::distinct(dplyr::select(p, "gear"))),
+    "gear"
+  )
+  g <- sort(g[!is.na(g)])
+  if (is.null(gears)) {
+    code <- toupper(sub("_.*", "", as.character(g)))
+    kind <- ifelse(
+      g %in% .rb_kinds,
+      as.character(g),
+      unname(.rb_kind_codes[code])
+    )
+  } else {
+    if (!(is.data.frame(gears) || inherits(gears, "tbl_lazy"))) {
+      rlang::abort(
+        "`gears` must be a data frame or a lazy DuckDB table.",
+        call = call
+      )
+    }
+    miss <- setdiff(c("gear", "gear_class"), colnames(gears))
+    if (length(miss)) {
+      rlang::abort(
+        sprintf(
+          "`gears` must have %s.",
+          paste0("`", miss, "`", collapse = " and ")
+        ),
+        call = call
+      )
+    }
+    gears <- dplyr::collect(dplyr::distinct(dplyr::select(
+      dplyr::ungroup(gears),
+      "gear",
+      "gear_class"
+    )))
+    gears <- gears[!is.na(gears$gear), ]
+    if (anyDuplicated(gears$gear)) {
+      rlang::abort("`gears` must have one row for each `gear`.", call = call)
+    }
+    odd <- setdiff(gears$gear_class, c(.rb_kinds, NA))
+    if (length(odd)) {
+      rlang::abort(
+        c(
+          sprintf(
+            "`gear_class` must be one of %s.",
+            paste0("\"", .rb_kinds, "\"", collapse = ", ")
+          ),
+          x = sprintf("It has %s.", paste0("\"", odd, "\"", collapse = ", "))
+        ),
+        call = call
+      )
+    }
+    kind <- as.character(gears$gear_class[match(g, gears$gear)])
+  }
+  if (anyNA(kind)) {
+    rlang::warn(c(
+      sprintf(
+        "The kind of gear is not known for: %s.",
+        toString(utils::head(g[is.na(kind)], 10))
+      ),
+      i = "Their pings are left undecided. `gears` can say what kind they are."
+    ))
+  }
+  data.frame(gear = g, rb_kind = as.character(kind))[!is.na(kind), ]
+}
+
+# Each vessel's fishing speed with each kind of gear, from its own speeds over ten minutes either side
+.rb_activity_ranges <- function(con, x) {
+  g <- DBI::dbGetQuery(
+    con,
+    sprintf(
+      "SELECT rb_g, vid, rb_kind, count(*) AS n FROM %s GROUP BY ALL ORDER BY rb_g",
+      x
+    )
+  )
+  if (!nrow(g)) {
+    return(cbind(
+      g,
+      speed_min = numeric(0),
+      speed_max = numeric(0),
+      mode = numeric(0),
+      range_basis = character(0)
+    ))
+  }
+  one <- function(towed) {
+    rb_create_fishing_ranges(
+      dplyr::tbl(
+        con,
+        dplyr::sql(sprintf(
+          "SELECT rb_g AS vid, time, smooth AS speed, %s AS towed FROM %s WHERE %s (rb_kind IN (%s))",
+          towed,
+          x,
+          if (towed) "" else "NOT",
+          paste0("'", .rb_kinds_towed, "'", collapse = ", ")
+        ))
+      ),
+      method = if (towed) "mode" else "valley",
+      towed = towed
+    ) |>
+      dplyr::collect()
+  }
+  # what the ranges are made in goes with this row, not with the session
+  r <- .rb_adopt(con, rbind(one(TRUE), one(FALSE)))
+  i <- match(g$rb_g, r$vid)
+  g$speed_min <- r$speed_min_kn[i]
+  g$speed_max <- r$speed_max_kn[i]
+  g$mode <- r$mode_kn[i]
+  g$range_basis <- ifelse(is.na(g$speed_max), "none", "own")
+  # too few pings to show a speed, or one far below the others' (a boat that mostly lay still): the middle of the others'
+  for (k in unique(g$rb_kind)) {
+    j <- which(g$rb_kind == k)
+    v <- log(g$speed_max[j])
+    q <- stats::quantile(v, c(.25, .75), na.rm = TRUE, names = FALSE)
+    low <- !is.na(v) & v < q[1] - 1.5 * (q[2] - q[1])
+    good <- j[!is.na(v) & !low]
+    bad <- j[is.na(v) | low]
+    if (length(good) && length(bad)) {
+      for (m in c("speed_min", "speed_max", "mode")) {
+        g[[m]][bad] <- stats::median(g[[m]][good])
+      }
+      g$range_basis[bad] <- "others"
+    }
+  }
+  g
+}
+
+# Every vessel read, some at a time, the answers in a table of their own: vid, time, activity, section, fishing, basis
+.rb_activity_read <- function(con, x, groups, batch = 5e5) {
+  kn <- data.frame(
+    rb_g = groups$rb_g,
+    cruising_kn = rep(NA_real_, nrow(groups)),
+    work_kn = rep(NA_real_, nrow(groups))
+  )
+  answers <- .rb_temp_table(
+    con,
+    "SELECT CAST(NULL AS BIGINT) AS rb_k, '' AS activity, '' AS section, FALSE AS fishing, '' AS basis WHERE FALSE"
+  )
+  for (b in split(
+    seq_len(nrow(groups)),
+    floor(cumsum(as.numeric(groups$n)) / batch)
+  )) {
+    d <- DBI::dbGetQuery(
+      con,
+      sprintf(
+        "SELECT rb_k, rb_g, rb_kind, CAST(voyage_id AS VARCHAR) AS voyage_id, e, lon, lat, speed, smooth
+         FROM %s WHERE rb_g BETWEEN %.0f AND %.0f ORDER BY rb_k",
+        x,
+        groups$rb_g[b[1]],
+        groups$rb_g[b[length(b)]]
+      )
+    )
+    rows <- split(seq_len(nrow(d)), d$rb_g)
+    a <- lapply(b, function(i) {
+      g <- groups[i, ]
+      one <- d[rows[[as.character(g$rb_g)]], ]
+      whole <- g$rb_kind %in% .rb_kinds_whole
+      if (is.na(g$speed_max) && g$rb_kind != "seine") {
+        return(NULL)
+      }
+      one$voyage_id <- dplyr::consecutive_id(one$voyage_id)
+      range <- c(g$speed_min, g$speed_max)
+      r <- if (whole) {
+        .rb_read_voyages(
+          one,
+          g$rb_kind,
+          if (anyNA(range)) c(0, Inf) else range,
+          g$mode
+        )
+      } else {
+        .rb_read_by_speed(one, g$rb_kind, range)
+      }
+      kn[i, 2:3] <<- r$kn
+      data.frame(
+        rb_k = one$rb_k,
+        activity = r$word,
+        section = .rb_voyage_sections(one$voyage_id, one$e, r$operation),
+        fishing = r$word %in%
+          c(
+            "jigging",
+            if (g$rb_kind %in% c(.rb_kinds_towed, "seine")) "towing",
+            if (!g$rb_kind %in% .rb_kinds_towed) "hauling"
+          ),
+        basis = if (whole) "voyage" else "speed"
+      )
+    })
+    a <- do.call(rbind, a)
+    if (!is.null(a)) {
+      nm <- .rb_register(con, a)
+      DBI::dbExecute(
+        con,
+        sprintf("INSERT INTO %s SELECT * FROM %s", answers, nm)
+      )
+    }
+  }
+  list(
+    table = .rb_temp_table(
+      con,
+      sprintf(
+        "SELECT x.vid, x.time, a.* EXCLUDE (rb_k) FROM %s x JOIN %s a USING (rb_k)",
+        x,
+        answers
+      )
+    ),
+    kn = kn
+  )
+}

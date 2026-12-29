@@ -20,9 +20,11 @@
 #'     `range_note` says so.
 #'
 #'   The lower bound is 0, since a static gear can be hauled with the vessel all but still, unless `towed` is `TRUE`
-#'   for the group: then it is the lowest point between the working mode and the densest mode below it (stopped or
-#'   drifting), since a towed gear cannot be towed at drifting speed. Under `"valley"` the working mode is the
-#'   densest mode below the valley.
+#'   for the group. A towed gear is towed at a steady speed, so its range is the peak round the working mode: down and
+#'   up to where the density has fallen to a tenth of its top, and never past the lowest point between the mode and the
+#'   densest mode either side. That is the tow itself; shooting and hauling back are mostly slower. On four years of a
+#'   national fleet's logged tows a fifth to a fifteenth did about as well as a tenth. Under `"valley"` the working mode
+#'   is the densest mode below the valley.
 #' * **none**: no source gives a range, and `range_note` says why.
 #'
 #' The bandwidth takes the standard deviation alone, not the quartiles that R's [stats::bw.nrd0()] also weighs. A vessel
@@ -421,6 +423,9 @@ FROM k GROUP BY ALL"
   range
 }
 
+# A towed gear's range ends where its peak has fallen to this share of its top
+.rb_fr_edge <- 0.1
+
 # The bandwidth of binned values, 0.9 sd n^-0.2: z the bins' centres, n their counts. It is R's nrd0 without its
 # quartiles. nrd0 takes the smaller of the sd and the quartiles' spread, and where a vessel tows most of the time both
 # quartiles lie inside the towing speeds: the bandwidth then resolves single tenths of a knot, and the range ends at the
@@ -540,13 +545,15 @@ FROM k GROUP BY ALL"
   out$min <- 0
   if (towed) {
     below <- high[high < m]
+    lo <- 1
     if (length(below)) {
       mb <- densest(below)
       out$mode_below <- exp(d$x[mb])
-      out$min <- exp(d$x[lowest(mb, m)])
-    } else {
-      note <- c(note, "no mode below the working mode: lower bound 0")
+      lo <- lowest(mb, m)
     }
+    under <- which(y <= .rb_fr_edge * y[m])
+    out$min <- exp(d$x[max(lo, under[under < m])])
+    out$max <- exp(d$x[min(v, under[under > m])])
   }
   out$note <- if (length(note)) paste(note, collapse = "; ")
   out

@@ -78,6 +78,50 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// voyage_path_cpp
+IntegerVector voyage_path_cpp(NumericMatrix E, IntegerVector gap, List P, LogicalVector first, NumericVector start);
+RcppExport SEXP _ramb_voyage_path_cpp(SEXP ESEXP, SEXP gapSEXP, SEXP PSEXP, SEXP firstSEXP, SEXP startSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type E(ESEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type gap(gapSEXP);
+    Rcpp::traits::input_parameter< List >::type P(PSEXP);
+    Rcpp::traits::input_parameter< LogicalVector >::type first(firstSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type start(startSEXP);
+    rcpp_result_gen = Rcpp::wrap(voyage_path_cpp(E, gap, P, first, start));
+    return rcpp_result_gen;
+END_RCPP
+}
+// voyage_likelihood_cpp
+NumericVector voyage_likelihood_cpp(NumericMatrix E, IntegerVector gap, List P, LogicalVector first, NumericVector start);
+RcppExport SEXP _ramb_voyage_likelihood_cpp(SEXP ESEXP, SEXP gapSEXP, SEXP PSEXP, SEXP firstSEXP, SEXP startSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericMatrix >::type E(ESEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type gap(gapSEXP);
+    Rcpp::traits::input_parameter< List >::type P(PSEXP);
+    Rcpp::traits::input_parameter< LogicalVector >::type first(firstSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type start(startSEXP);
+    rcpp_result_gen = Rcpp::wrap(voyage_likelihood_cpp(E, gap, P, first, start));
+    return rcpp_result_gen;
+END_RCPP
+}
+// voyage_closing_cpp
+NumericVector voyage_closing_cpp(NumericVector e, NumericVector x, NumericVector y, IntegerVector voyage);
+RcppExport SEXP _ramb_voyage_closing_cpp(SEXP eSEXP, SEXP xSEXP, SEXP ySEXP, SEXP voyageSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type e(eSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y(ySEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type voyage(voyageSEXP);
+    rcpp_result_gen = Rcpp::wrap(voyage_closing_cpp(e, x, y, voyage));
+    return rcpp_result_gen;
+END_RCPP
+}
 // whack_forward_cpp
 LogicalVector whack_forward_cpp(NumericVector lon, NumericVector lat, NumericVector time, double ms_max, double max_gap_sec, double min_dt, IntegerVector feed, double noise_m);
 RcppExport SEXP _ramb_whack_forward_cpp(SEXP lonSEXP, SEXP latSEXP, SEXP timeSEXP, SEXP ms_maxSEXP, SEXP max_gap_secSEXP, SEXP min_dtSEXP, SEXP feedSEXP, SEXP noise_mSEXP) {
@@ -214,6 +258,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ramb_interpolate_track_cpp", (DL_FUNC) &_ramb_interpolate_track_cpp, 6},
     {"_ramb_cnr_cut_cpp", (DL_FUNC) &_ramb_cnr_cut_cpp, 9},
     {"_ramb_cnr_join_cpp", (DL_FUNC) &_ramb_cnr_join_cpp, 9},
+    {"_ramb_voyage_path_cpp", (DL_FUNC) &_ramb_voyage_path_cpp, 5},
+    {"_ramb_voyage_likelihood_cpp", (DL_FUNC) &_ramb_voyage_likelihood_cpp, 5},
+    {"_ramb_voyage_closing_cpp", (DL_FUNC) &_ramb_voyage_closing_cpp, 4},
     {"_ramb_whack_forward_cpp", (DL_FUNC) &_ramb_whack_forward_cpp, 8},
     {"_ramb_whack_forward_vote_cpp", (DL_FUNC) &_ramb_whack_forward_vote_cpp, 10},
     {"_ramb_whack_local_v_cpp", (DL_FUNC) &_ramb_whack_local_v_cpp, 20},
