@@ -111,6 +111,7 @@ Other rows of the flow:
 \code{\link[=rb_flag]{rb_flag()}},
 \code{\link[=rb_gear]{rb_gear()}},
 \code{\link[=rb_port]{rb_port()}},
+\code{\link[=rb_vessel]{rb_vessel()}},
 \code{\link[=rb_voyage]{rb_voyage()}}
 }
 \concept{rows of the flow}

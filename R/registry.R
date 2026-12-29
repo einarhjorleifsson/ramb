@@ -43,12 +43,23 @@
 .rb_steps <- list(
   # the rows of the flow diagram (row.R): one function a row, no verb, pings in and the same pings out
   .rb_step(
+    "rb_vessel",
+    "vessel",
+    "row",
+    "pings",
+    # and `unit` or `vid`
+    c("time", "lon", "lat"),
+    # not `vid`: a user's own is kept
+    "vid_basis"
+  ),
+  .rb_step(
     "rb_clock",
     "clock",
     "row",
     "pings",
     c("vid", "time", "lon", "lat"),
-    c("time_delivered", "lag_s", "lag_basis")
+    c("time_delivered", "lag_s", "lag_basis"),
+    after = "rb_vessel"
   ),
   .rb_step(
     "rb_flag",

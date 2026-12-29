@@ -1,3 +1,11 @@
+# ramb 2026.12.29.13
+
+- `rb_vessel()`, the first row of the flow: whose device sent the ping? It puts the vessel in `vid`, from labels, checked by
+  whether the device was heard beside another of the same vessel and by whether it was in port where the vessel landed. With no
+  labels the two witnesses name the vessel, or nobody. Feeds are asked from the first to the last and back; `priority` says
+  which come first, and by default those with MMSIs do. The landings check a label and never set it aside. On Iceland's
+  pings of 2017 and 2019 it names the vessel of the country's own key on 99.96 to 99.9999 % of the pings, a year in 20 seconds.
+
 # ramb 2026.12.29.12
 
 - `rb_activity()` uses the logged times that `rb_record()` puts on the pings (`phase`). In a logged tow, haul or jigging the

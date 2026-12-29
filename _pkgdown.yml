@@ -19,6 +19,7 @@ reference:
 - title: "The rows of the flow"
   desc: "One function a row, in the order of the flow. Pings in, the same pings out, with columns added."
   contents:
+  - rb_vessel
   - rb_clock
   - rb_flag
   - rb_port

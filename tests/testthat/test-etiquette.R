@@ -639,6 +639,20 @@ etiquette_cases <- local({
       note = ""
     ),
     list(
+      fn = "rb_vessel",
+      main = "pings",
+      args = function() {
+        list(
+          pings = dplyr::rename(fresh(clocks), feed = "stream", unit = "vid"),
+          labels = data.frame(unit = unique(clocks$vid), vid = seq_along(unique(clocks$vid)))
+        )
+      },
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow; `labels` and `landings` may be lazy too."
+    ),
+    list(
       fn = "rb_clock",
       main = "pings",
       args = function() list(pings = dplyr::rename(fresh(clocks), feed = "stream"), reference = "a"),
