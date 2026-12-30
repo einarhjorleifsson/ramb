@@ -27,6 +27,10 @@
 #' **You say which times yours are.** `t1` and `t2` are the start and end of setting, `t3` and `t4` of hauling. A trawler
 #' that logs two times may mean the tow (`t2`, `t3`) or the whole operation (`t1`, `t4`), and nothing here guesses which.
 #'
+#' **A record logged as a few minutes** has often had its start and end entered together, when the work was over. Give the one
+#' time that is true and leave the other empty, and the window takes the usual length from there: for a tow mostly the start
+#' (`t2`), for a line or a net the end of the hauling (`t4`). For a purse seine leave the end empty.
+#'
 #' **The landing.** `landing_basis` is `"record"` where a logbook record says which landing it went to, and `"track"` where
 #' the landing is the vessel's next: it came from the voyages after the stop of the landing before, up to its own stop. A
 #' landing's stop is a voyage's end in the landing's port on its day; else any stop that day; else the last one before. In

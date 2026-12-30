@@ -71,6 +71,10 @@ the vessel's own records with the gear, where it has ten; else of every vessel's
 \strong{You say which times yours are.} \code{t1} and \code{t2} are the start and end of setting, \code{t3} and \code{t4} of hauling. A trawler
 that logs two times may mean the tow (\code{t2}, \code{t3}) or the whole operation (\code{t1}, \code{t4}), and nothing here guesses which.
 
+\strong{A record logged as a few minutes} has often had its start and end entered together, when the work was over. Give the one
+time that is true and leave the other empty, and the window takes the usual length from there: for a tow mostly the start
+(\code{t2}), for a line or a net the end of the hauling (\code{t4}). For a purse seine leave the end empty.
+
 \strong{The landing.} \code{landing_basis} is \code{"record"} where a logbook record says which landing it went to, and \code{"track"} where
 the landing is the vessel's next: it came from the voyages after the stop of the landing before, up to its own stop. A
 landing's stop is a voyage's end in the landing's port on its day; else any stop that day; else the last one before. In

@@ -1,3 +1,7 @@
+# ramb 2026.12.30.9
+
+- `?rb_record`: what to do with a record whose start and end were entered together.
+
 # ramb 2026.12.30.8
 
 - `rb_activity()`: **distances along a vessel's own track are the same at every longitude.** A step north or south came out too
