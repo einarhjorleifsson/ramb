@@ -1,4 +1,6 @@
 #include <Rcpp.h>
+#include <algorithm>
+#include <unordered_map>
 using namespace Rcpp;
 
 // The most likely sequence of states (Viterbi). E: log-likelihood by ping and state; gap: which transition matrix leads to
@@ -81,6 +83,39 @@ NumericVector voyage_closing_cpp(NumericVector e, NumericVector x, NumericVector
       double c = std::hypot(x[j] - x[i], y[j] - y[i]) / g;
       if (c < .6) for (int k = i; k <= j; k++) if (c < out[k]) out[k] = c;
     }
+  }
+  return out;
+}
+
+// Whether the vessel was within m metres of each ping (e, x, y) `after` to `before` seconds earlier: be, bx, by are the places
+// it was at, in order of time. The places are looked up by squares of m metres
+// [[Rcpp::export]]
+LogicalVector voyage_ran_before_cpp(NumericVector e, NumericVector x, NumericVector y, NumericVector be, NumericVector bx,
+                                    NumericVector by, double m, double after, double before) {
+  int n = e.size();
+  LogicalVector out(n);
+  std::unordered_map<long long, std::vector<int>> squares;
+  auto square = [](long long i, long long j) { return i * 4000000LL + j; };
+  for (int j = 0; j < be.size(); j++) {
+    squares[square((long long)std::floor(bx[j] / m), (long long)std::floor(by[j] / m))].push_back(j);
+  }
+  for (int i = 0; i < n; i++) {
+    long long cx = std::floor(x[i] / m), cy = std::floor(y[i] / m);
+    double from = e[i] - before, to = e[i] - after;
+    bool found = false;
+    for (int p = -1; p <= 1 && !found; p++) {
+      for (int q = -1; q <= 1 && !found; q++) {
+        auto it = squares.find(square(cx + p, cy + q));
+        if (it == squares.end()) continue;
+        const std::vector<int>& v = it->second;
+        auto s = std::lower_bound(v.begin(), v.end(), from, [&](int a, double t) { return be[a] < t; });
+        for (; s != v.end() && be[*s] <= to; ++s) {
+          double dx = x[i] - bx[*s], dy = y[i] - by[*s];
+          if (dx * dx + dy * dy <= m * m) { found = true; break; }
+        }
+      }
+    }
+    out[i] = found;
   }
   return out;
 }

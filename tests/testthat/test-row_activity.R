@@ -235,6 +235,51 @@ test_that("a line is set where it is hauled, and nets likewise a day later", {
   expect_true(all(j$activity_basis == "speed"))
 })
 
+test_that("a net boat that lies still where it set its nets is hauling, and away from them waiting", {
+  # a day after the setting: half the nets hauled, a stop of an hour, the other half, then an hour's stop 5 miles off
+  t0 <- as.POSIXct("2024-06-01", tz = "UTC")
+  set <- data.frame(voyage_id = 1, time = t0 + 60 * 1:120, speed = 6)
+  set$lon <- .1 + cumsum(set$speed) / 3600
+  kn <- rep(c(8, .8, .1, .8, 8, .1, 8), c(60, 120, 60, 120, 40, 60, 60))
+  haul <- data.frame(
+    voyage_id = 2,
+    time = t0 + 86400 + 60 * seq_along(kn),
+    speed = kn
+  )
+  haul$lon <- .1 + cumsum(kn / 3600) - 60 * 8 / 3600
+  haul$lat <- pmax(0, cumsum(ifelse(seq_along(kn) > 360, kn, 0))) / 3600
+  d <- cbind(rbind(cbind(set, lat = 0), haul), vid = 1, gear = "GNS")
+  d$speed <- d$speed * withr::with_seed(1, exp(rnorm(nrow(d), 0, .06)))
+  stop_at <- 120 + 185:235
+  stop_off <- 120 + 405:455
+  r <- rb_activity(d)
+  expect_true(all(r$activity[stop_at] == "hauling"))
+  expect_true(all(r$activity[stop_off] == "waiting"))
+  expect_identical(r$fishing[c(stop_at, stop_off)], rep(c(TRUE, FALSE), each = 51))
+  # the setting not in the data: nothing says where the nets are
+  expect_true(all(rb_activity(d[d$voyage_id == 2, ])$activity[stop_off - 120] == "waiting"))
+})
+
+test_that("ground run at speed is told within its distance and its hours, between the pings too", {
+  # 2 km eastward in 10 minutes, then lying 200 m north of the middle of it
+  ran <- function(hours, north = 200, minutes = 10) {
+    d <- data.frame(
+      e = c(0, 60 * minutes, 3600 * hours),
+      lon = c(0, 2000, 1000) / 111200,
+      lat = c(0, 0, north) / 111200,
+      speed = c(6.5, 6.5, .1)
+    )
+    .rb_vp_ran_before(d)[3]
+  }
+  expect_true(ran(24))
+  expect_false(ran(3))
+  expect_false(ran(121))
+  expect_false(ran(24, north = 400))
+  # pings too far apart to say what lay between them
+  expect_false(ran(24, minutes = 20))
+  expect_identical(.rb_vp_ran_before(data.frame(e = 1:3, lon = 0, lat = 0, speed = 1)), rep(FALSE, 3))
+})
+
 test_that("a boat that shows no fishing speed takes the others', and the folder holds the speeds", {
   d <- do.call(rbind, lapply(1:6, function(v) mk_voyage(2, vid = v, seed = v)))
   few <- mk_voyage(1, vid = 7L, seed = 7)[seq(1, 262, by = 5), ]

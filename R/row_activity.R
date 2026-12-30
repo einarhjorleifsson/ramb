@@ -34,7 +34,9 @@
 #' * `"record"`: a logged time;
 #' * `"voyage"`: the voyage read whole, for trawls, dredges, demersal seines, longlines and nets. The parts have an order,
 #'   such as that a trawl is set, then towed, then hauled, and a part is seldom very short. For longlines and seines the
-#'   shape of the track speaks too, and a net's setting is known by its place, where the vessel hauls hours or days later;
+#'   shape of the track speaks too, and a net's setting is known by its place, where the vessel hauls hours or days later.
+#'   So is its hauling: a vessel lying still within 300 m of ground it ran at speed 4 to 120 hours before, where it can have
+#'   set its nets, is hauling, and one lying still elsewhere is waiting;
 #' * `"speed"`: the vessel's fishing speed alone, for pots, jigs and other gear;
 #' * `"none"`: undecided. The gear is not known, or is one that no method here can read (a purse seine), or the ping has no
 #'   speed.
@@ -70,9 +72,10 @@
 #'   trust the hours alone;
 #' * **demersal seines**: 107 %, and 21 % wrong. The sum is near, but which hours they are is often wrong. Norway's reports
 #'   count the whole operation, of which this is 58 %;
-#' * **nets**: 104 %, and 20 % wrong, but many of the logs enter the working day, steaming between the nets and all, and cannot
-#'   judge them. On public tracks, a person's label on each ping, 10 % of the pings were wrong in Italy, 16 % in Madagascar and
-#'   19 % in Denmark (39 % on the one boat with trammel nets);
+#' * **nets**: 114 %, and 19 % wrong, but many of the logs enter the working day, steaming between the nets and all, and cannot
+#'   judge them. On a gillnet survey that wrote down when each hauling began and where the net lay, 92 % of the hauling was
+#'   found. On public tracks, a person's label on each ping, 11 % of the pings were wrong in Italy, 16 % in Madagascar and 20 %
+#'   in Denmark (38 % on the one boat with trammel nets);
 #' * **pots**, by the speed alone: on six public sets with the hauling labelled 2, 4, 5, 7, 8 and 15 % of the pings were
 #'   wrong. Mostly it is too much: a boat that creeps or waits at the speed it hauls at.
 #'
@@ -81,7 +84,7 @@
 #' @param pings The pings from [rb_gear()]: a data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat`, `speed`
 #'   (knots), `voyage_id` and `gear`. If they have a column `fishing`, its answers are kept and only the empty ones filled.
 #'   A column `phase`, from [rb_record()], holds the logged times. Flagged pings are left out, and get empty columns. Hand in all of a vessel's voyages together: its speeds are read from
-#'   them all, and nets are hauled on a later voyage than they were set.
+#'   them all, and nets are hauled on a later voyage than they were set: a voyage alone does not show where they stand.
 #' @param gears Which kind of gear each of your gears is: `gear` and `gear_class`, one of `"trawl"` (any bottom trawl),
 #'   `"pelagic"` (midwater trawl), `"dredge"`, `"seine"` (demersal seine), `"line"` (longline), `"nets"` (set nets),
 #'   `"pots"`, `"jig"`, `"purse"` (purse seine) or `"other"`. `NULL`, the default, where `gear` holds these words or ICES

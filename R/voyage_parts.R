@@ -169,6 +169,9 @@
 
 .rb_vp_steady <- .2 # the spread of the log of a speed: cruising and towing are steady, everything else is loose
 .rb_vp_loose <- .5
+# Nets: the speed of the hauling as a share of the boat's own usual one, and its spread, from a gillnet survey that wrote down
+# where each net lay and when its hauling began
+.rb_vp_net_haul <- c(kn = .88, sd = .71)
 
 # a word placed between the work's speed and cruising, in proportion
 .rb_vp_place_speed <- function(word, work, cruise) {
@@ -314,6 +317,12 @@
     cruise <- run
   }
   p$kn <- .rb_vp_place_speed(p$speed, work, cruise)
+  # nets are hauled at many speeds, down to a stop while the fish is cleared
+  if (gear == "nets" && work >= .4) {
+    k <- p$part == table$work
+    p$kn[k] <- .rb_vp_net_haul[["kn"]] * work
+    p$sd[k] <- .rb_vp_net_haul[["sd"]]
+  }
   # a boat that hauls its nets while it lies still cannot be told from one that only lies: one part for both
   if (gear == "nets" && work < .4) {
     keep <- p$part != "lying"
@@ -358,6 +367,13 @@
         stats::dnorm(pmax(lv, log(p$kn[s])), log(p$kn[s]), p$sd[s]) +
         .02 * stats::dunif(lv, log(.05), log(25))
     )
+  }
+  # a net boat waits away from its nets: lying still on ground it ran at speed 4 to 120 hours before, where it can have set
+  # them, it hauls
+  k <- which(p$part == "lying")
+  if (gear == "nets" && length(k)) {
+    at_nets <- .rb_vp_ran_before(d)
+    E[at_nets, k] <- E[at_nets, k] - 10
   }
   if (length(near) > 1) {
     lr <- .rb_vp_witness_weight *
@@ -438,14 +454,14 @@
   # within 300 metres of where the boat hauls 4 to 120 hours later (fishycode decision 454). Where pings are dense, by the
   # majority over five minutes either side, so that a single ping does not make a setting
   if (gear == "nets") {
-    work <- part == "hauling"
-    fits <- !work &
+    hauls <- part == "hauling"
+    fits <- !hauls &
       d$speed >= 3.5 &
-      .rb_vp_to_later_haul(d, work, hours = 120, after = 4) < 300
+      .rb_vp_to_later_haul(d, hauls, hours = 120, after = 4) < 300
     from <- findInterval(d$e - 300.5, d$e)
     to <- findInterval(d$e + 300, d$e)
     n <- c(0, cumsum(fits))
-    set <- !work & (n[to + 1] - n[from + 1]) / (to - from) >= .5
+    set <- !hauls & (n[to + 1] - n[from + 1]) / (to - from) >= .5
     part[set] <- word[set] <- "setting"
     operation[set] <- TRUE
   }
@@ -453,7 +469,10 @@
     part = part,
     word = word,
     operation = operation,
-    kn = c(cruising = p$kn[1], work = p$kn[p$part == table$work])
+    kn = c(
+      cruising = p$kn[1],
+      work = if (gear == "nets") work else p$kn[p$part == table$work]
+    )
   )
 }
 
@@ -497,6 +516,35 @@
     near[before] <- pmin(near[before], m)
   }
   near
+}
+
+# Nets lie where the boat ran at speed when it set them. TRUE for each ping within `m` metres of ground run at `kn` knots or
+# more, `after` to `hours` hours before; the ground between two pings a quarter of an hour apart or less is a straight line
+.rb_vp_ran_before <- function(d, m = 300, kn = 3.5, after = 4, hours = 120) {
+  n <- nrow(d)
+  k <- which(
+    d$speed[-n] >= kn & d$speed[-1] >= kn & diff(d$e) <= 900
+  )
+  if (!length(k)) {
+    return(logical(n))
+  }
+  x <- d$lon * cos(stats::median(d$lat) * pi / 180) * 111200
+  y <- d$lat * 111200
+  parts <- pmax(1, ceiling(sqrt((x[k + 1] - x[k])^2 + (y[k + 1] - y[k])^2) / 100))
+  i <- rep(k, parts)
+  f <- (sequence(parts) - 1) / rep(parts, parts)
+  along <- function(v) v[i] + f * (v[i + 1] - v[i])
+  voyage_ran_before_cpp(
+    d$e,
+    x,
+    y,
+    along(d$e),
+    along(x),
+    along(y),
+    m,
+    after * 3600,
+    hours * 3600
+  )
 }
 
 # The line just set shows its hauling: it is hauled before the next is laid. For each ping after a setting of half an hour

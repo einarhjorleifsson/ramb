@@ -1,3 +1,14 @@
+# ramb 2026.12.30.7
+
+- `rb_activity()`: **a net boat that stops at its nets is hauling, not waiting.** Lying still within 300 m of ground the vessel
+  ran at speed 4 to 120 hours before, where it can have set its nets, is hauling; lying still elsewhere is waiting, as for a
+  longline. The speeds of the hauling are learned from a gillnet survey that wrote down when each hauling began and where the
+  net lay, and reach down to a stop, while the fish is cleared. Of that survey's hauling 92 % is found, 79 % before. It calls
+  more hours hauling, a fifth more in one fleet. Wrong, before and now: 19.9 and 19.1 % of the hours in four years of a national
+  fleet's logged times, 33.6 and 30.5 % of the pings in Norway's reports, 15.9 and 15.8 % in Madagascar. Where the labels were
+  drawn from the track by experts it does a little worse: 9.8 and 10.9 % in Italy, 18.6 and 19.5 % in Denmark. No other gear
+  changes. Hand in all of a vessel's voyages: where the setting is not in the data, nothing says where the nets are.
+
 # ramb 2026.12.30.6
 
 - `?rb_activity`: how sure it is, gear by gear, measured anew with the changes of today: four years of a national fleet's logged

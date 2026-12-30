@@ -29,6 +29,10 @@ voyage_closing_cpp <- function(e, x, y, voyage) {
     .Call(`_ramb_voyage_closing_cpp`, e, x, y, voyage)
 }
 
+voyage_ran_before_cpp <- function(e, x, y, be, bx, by, m, after, before) {
+    .Call(`_ramb_voyage_ran_before_cpp`, e, x, y, be, bx, by, m, after, before)
+}
+
 whack_forward_cpp <- function(lon, lat, time, ms_max, max_gap_sec, min_dt, feed = as.integer( c()), noise_m = 0) {
     .Call(`_ramb_whack_forward_cpp`, lon, lat, time, ms_max, max_gap_sec, min_dt, feed, noise_m)
 }
