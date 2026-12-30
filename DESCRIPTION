@@ -1,7 +1,7 @@
 Package: ramb
 Type: Package
 Title: Vessel Track Tools and the ICES Fishing-Activity Flow
-Version: 2026.12.30.1
+Version: 2026.12.30.2
 Authors@R: c(
   person("Einar", "Hjörleifsson", role = c("aut", "cre"), email = "einar.hjorleifsson@gmail.com"),
   person("Charles", "Karney", role = "ctb", comment = "GeographicLib-C geodesic.c/h, vendored unchanged in src/ (MIT/X11); see inst/COPYRIGHTS")
@@ -41,8 +41,6 @@ Suggests:
     duckdbfs,
     icesVocab,
     ggplot2,
-    httpuv,
-    jsonlite,
     mapdeck,
     mapview,
     traipse,
@@ -51,13 +49,11 @@ Suggests:
     lwgeom,
     rbibutils,
     rmarkdown,
-    rstudioapi,
     s2,
     testthat (>= 3.0.0),
     withr,
-    yaml,
-    RSQLite,
-    png
+    yaml
+Config/Needs/website: einarhjorleifsson/ogis
 Config/roxygen2/version: 8.1.0
 Roxygen: list(markdown = TRUE)
 Config/testthat/edition: 3

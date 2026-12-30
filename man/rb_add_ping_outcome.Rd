@@ -22,7 +22,7 @@ rb_add_ping_outcome(x, label, truth, clean = NULL, name = NULL)
 }
 \description{
 For scoring a flagger on a planted set such as \code{dansk_truth}: every ping in one outcome (fishycode plan 062 step 3,
-plan 065), so the tests, the scores and the viewer (\code{\link[=rb_map_time]{rb_map_time()}}'s lanes) read the same thing:
+plan 065), so the tests, the scores and a map's lanes read the same thing:
 }
 \details{
 \itemize{

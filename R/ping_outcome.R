@@ -1,7 +1,7 @@
 #' Each ping's outcome under a rule, against the truth
 #'
 #' For scoring a flagger on a planted set such as `dansk_truth`: every ping in one outcome (fishycode plan 062 step 3,
-#' plan 065), so the tests, the scores and the viewer ([rb_map_time()]'s lanes) read the same thing:
+#' plan 065), so the tests, the scores and a map's lanes read the same thing:
 #'
 #' * a wrong ping: `"caught"` where the rule flagged it as the truth expects; `"caught, as position"`, `"caught, as
 #'   time"` or `"caught, as copy"` where it flagged it as another kind; `"missed"` where it kept it;

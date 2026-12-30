@@ -97,66 +97,6 @@ test_that("the readers leave the session as they found it", {
   )
 })
 
-test_that("the map viewer's builders leave the session as they found them", {
-  skip_if_not_installed("jsonlite")
-  st <- list(list(id = "a-line", type = "line"))
-  expect_session_kept(rb_map_basemaps(), "rb_map_basemaps")
-  expect_session_kept(rb_map_palettes(), "rb_map_palettes")
-  expect_session_kept(
-    a <- rb_map_layer(
-      "a",
-      "vector",
-      tiles = function(z, x, y) raw(0),
-      style = st
-    ),
-    "rb_map_layer"
-  )
-  expect_session_kept(g <- rb_map_group("g", layers = list(a)), "rb_map_group")
-  expect_session_kept(m <- rb_map(g), "rb_map")
-  expect_session_kept(try(rb_map(list()), silent = TRUE), "rb_map on error")
-  d <- dplyr::filter(dansk, vessel_id == dansk$vessel_id[1])[1:500, ]
-  # a map's pings and tiles are tables on the connection, kept for the map until it is served and stopped
-  expect_session_kept(
-    rb_map_pings(d, speed, time = "time_stamp"),
-    "rb_map_pings",
-    ignore = "duckdb"
-  )
-  expect_session_kept(
-    rb_map_track(d, speed, time = "time_stamp", by = vessel_id),
-    "rb_map_track",
-    ignore = "duckdb"
-  )
-  expect_session_kept(
-    rb_map_time(
-      d,
-      speed,
-      time = "time_stamp",
-      by = vessel_id,
-      lanes = list(b = "behaviour")
-    ),
-    "rb_map_time",
-    ignore = "duckdb"
-  )
-  expect_session_kept(
-    try(rb_map_time(d, nope, time = "time_stamp"), silent = TRUE),
-    "rb_map_time on error"
-  )
-  expect_session_kept(
-    try(rb_map_pings(d, nope), silent = TRUE),
-    "rb_map_pings on error"
-  )
-  skip_if_not_installed("httpuv")
-  port <- httpuv::randomPort()
-  # a served map is the point of these two; everything else about the session is kept
-  expect_session_kept(
-    {
-      rb_map_serve(m, port = port, open = FALSE)
-      rb_map_stop(port)
-    },
-    "rb_map_serve, rb_map_stop"
-  )
-})
-
 # What a call registers on the connection --------------------------------------------------------------------------
 
 test_that("a lazy result stays readable after a later call on data frames", {
@@ -1872,23 +1812,6 @@ etiquette_cases <- local({
       sf = TRUE,
       sf_only = TRUE,
       note = "main must be sf (or sfc) POINTs in the polygons' CRS; returns a logical vector, one per point."
-    ),
-    list(
-      fn = "rb_map_tiles_table",
-      main = "x",
-      args = function() {
-        x <- tibble::tibble(
-          lon = c(12.5, 12.6, 12.7, 10.2),
-          lat = c(56.0, 56.0, 56.1, 57.5),
-          gear = c("OTB", "GNS", "OTB", "PTM"),
-          .rid = 1:4
-        )
-        list(x = x, lon = "lon", lat = "lat", properties = c("gear", ".rid"))
-      },
-      shape = "function",
-      lazy = TRUE,
-      sf = TRUE,
-      note = "returns a tile function (attributes count, table), not a table; leaves a TEMP table rb_tiles_<n> in the cached DuckDB connection and LOADs (or INSTALLs) the spatial extension."
     )
   )
 })

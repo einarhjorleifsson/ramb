@@ -1,3 +1,10 @@
+# ramb 2026.12.30.2
+
+- **The map functions are gone**, all 17 of `rb_map()` and `rb_map_*()`, with their page. They live on in the package
+  [ogis](https://github.com/einarhjorleifsson/ogis), which was made from them: `og_tracks()` for a look at a track, and
+  the same functions under `og_` for the rest. The article "Maps of your pings" says where each went.
+- ramb no longer suggests httpuv, jsonlite, RSQLite, png and rstudioapi, which only the maps used.
+
 # ramb 2026.12.30.1
 
 - `rb_catch(no_ping = )`: you say what becomes of a logged record with none of the chosen pings. `"voyage"` moves its catch

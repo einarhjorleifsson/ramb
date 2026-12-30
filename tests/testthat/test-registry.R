@@ -8,8 +8,8 @@ test_that("every exported step function has a row, and every row an export", {
   steps <- steps[!grepl("_mfri$", steps)]
   reg <- .rb_registry()
   expect_setequal(reg$fn[reg$kind != "row"], steps)
-  # and the rows of the flow diagram, the exports with no verb; rb_map() is the map viewer's, older than the rule
-  expect_setequal(reg$fn[reg$kind == "row"], setdiff(grep("^rb_[a-z]+$", ns, value = TRUE), "rb_map"))
+  # and the rows of the flow diagram, the exports with no verb
+  expect_setequal(reg$fn[reg$kind == "row"], grep("^rb_[a-z]+$", ns, value = TRUE))
 })
 
 test_that("rows hang together: kinds, stages, inputs and the step before", {
