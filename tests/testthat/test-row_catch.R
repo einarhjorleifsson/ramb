@@ -41,7 +41,7 @@ test_that("a record's catch follows the hours of its chosen pings, and what has 
   d <- sea()
   dir <- withr::local_tempdir()
   expect_message(
-    out <- rb_catch(d, over = fishing, logged = told(), logbook = book(), save_to = dir),
+    out <- rb_catch(d, over = fishing, logged = told(), no_ping = "voyage", logbook = book(), save_to = dir),
     "35 of the 515 kg logged found no ping"
   )
   expect_equal(out[names(d)], d)
@@ -60,15 +60,15 @@ test_that("a record's catch follows the hours of its chosen pings, and what has 
 
 test_that("the user chooses the pings, by any condition", {
   d <- sea()
-  all <- quiet(rb_catch(d, over = !is.na(voyage_id), logged = told(), logbook = book()))
+  all <- quiet(rb_catch(d, over = !is.na(voyage_id), logged = told(), no_ping = "voyage", logbook = book()))
   expect_equal(sum(all$logged_kg), 500)
-  own <- quiet(rb_catch(d, over = hours > 1 & fishing, logged = told()[1:2, ], logbook = book()))
+  own <- quiet(rb_catch(d, over = hours > 1 & fishing, logged = told()[1:2, ], no_ping = "voyage", logbook = book()))
   expect_equal(own$logged_kg[3], 400)
   d$mine <- d$time == at(1)
   d$mine[5:nrow(d)] <- NA
-  expect_equal(quiet(rb_catch(d, over = mine, logged = told()[1:2, ], logbook = book()))$logged_kg[2], 400)
-  expect_error(rb_catch(d, logged = told(), logbook = book()), "Say in `over`")
-  expect_error(rb_catch(d, over = hours, logged = told(), logbook = book()), "must be a condition")
+  expect_equal(quiet(rb_catch(d, over = mine, logged = told()[1:2, ], no_ping = "voyage", logbook = book()))$logged_kg[2], 400)
+  expect_error(rb_catch(d, logged = told(), no_ping = "voyage", logbook = book()), "Say in `over`")
+  expect_error(rb_catch(d, over = hours, logged = told(), no_ping = "voyage", logbook = book()), "must be a condition")
 })
 
 test_that("the user chooses the logged catch or the landed, and each has a column of its own", {
@@ -76,10 +76,10 @@ test_that("the user chooses the logged catch or the landed, and each has a colum
   land <- data.frame(landing_id = c(501L, 502L), vid = 1L, date = day(c(0, 24)), port_id = 7L)
   kg <- data.frame(landing_id = c(501L, 502L, 777L), kg = c(600, 60, 1))
   expect_error(rb_catch(d, over = fishing), "one of them")
-  expect_error(rb_catch(d, over = fishing, logged = told(), landed = kg, logbook = book(), landings = land), "one of them")
-  expect_error(rb_catch(d, over = fishing, logged = told()), "needs the `logbook`")
+  expect_error(rb_catch(d, over = fishing, logged = told(), landed = kg, no_ping = "voyage", logbook = book(), landings = land), "one of them")
+  expect_error(rb_catch(d, over = fishing, logged = told(), no_ping = "voyage"), "needs the `logbook`")
   expect_error(rb_catch(d, over = fishing, landed = kg), "needs the `landings`")
-  both <- quiet(rb_catch(d, over = fishing, logged = told(), logbook = book())) |>
+  both <- quiet(rb_catch(d, over = fishing, logged = told(), no_ping = "voyage", logbook = book())) |>
     rb_catch(over = fishing, landed = kg, landings = land) |>
     quiet()
   # the first voyage has six hours of fishing, the second three
@@ -94,7 +94,7 @@ test_that("records that share their pings, and landings that share a voyage, eac
   d <- sea()
   # two records with a date alone, on one voyage: no ping can name one of them
   days <- data.frame(record_id = 1:2, vid = 1L, date = day(0), gear = "OTB")
-  out <- rb_catch(d, over = fishing, logged = data.frame(record_id = 1:2, kg = c(60, 600)), logbook = days)
+  out <- rb_catch(d, over = fishing, logged = data.frame(record_id = 1:2, kg = c(60, 600)), no_ping = "voyage", logbook = days)
   expect_equal(sum(out$logged_kg), 660)
   expect_equal(out$logged_kg[2:4], c(110, 220, 110))
   land <- data.frame(landing_id = 1:2, vid = 1L, date = day(0), port_id = 7L)
@@ -113,13 +113,13 @@ test_that("a lazy table and a data frame give one answer; flagged pings and ping
   d$ping_flag <- NA_character_
   d$ping_flag[3] <- "impossible"
   d$voyage_id[4] <- NA
-  a <- quiet(rb_catch(d, over = fishing, logged = told(), logbook = book()))
+  a <- quiet(rb_catch(d, over = fishing, logged = told(), no_ping = "voyage", logbook = book()))
   expect_true(is.na(a$logged_kg[3]) && is.na(a$logged_basis[3]))
   expect_equal(a$logged_kg[c(2, 4)], c(400, 0))
   con <- duckdbfs::cached_connection()
   DBI::dbWriteTable(con, "rb_catch_test", d, temporary = TRUE, overwrite = TRUE)
   b <- as.data.frame(dplyr::collect(quiet(
-    rb_catch(dplyr::tbl(con, "rb_catch_test"), over = fishing, logged = told(), logbook = book())
+    rb_catch(dplyr::tbl(con, "rb_catch_test"), over = fishing, logged = told(), no_ping = "voyage", logbook = book())
   )))
   b <- b[order(b$i), ]
   rownames(b) <- NULL
@@ -130,14 +130,32 @@ test_that("pings with no hours share evenly, a copy of a ping adds no fish, and 
   d <- sea()
   d$hours <- NA_real_
   one <- told()[1:2, ]
-  expect_equal(rb_catch(d, over = fishing, logged = one, logbook = book())$logged_kg[2:4], rep(400 / 3, 3))
+  expect_equal(rb_catch(d, over = fishing, logged = one, no_ping = "voyage", logbook = book())$logged_kg[2:4], rep(400 / 3, 3))
   d <- sea()
   d <- rbind(d, d[2, ])
-  expect_equal(sum(rb_catch(d, over = fishing, logged = one, logbook = book())$logged_kg), 400)
+  expect_equal(sum(rb_catch(d, over = fishing, logged = one, no_ping = "voyage", logbook = book())$logged_kg), 400)
   one$kg[2] <- NA
-  expect_warning(rb_catch(d, over = fishing, logged = one, logbook = book()), "have no `kg`")
+  expect_warning(rb_catch(d, over = fishing, logged = one, no_ping = "voyage", logbook = book()), "have no `kg`")
   one$kg[2] <- -1
-  expect_error(rb_catch(d, over = fishing, logged = one, logbook = book()), "0 or more")
+  expect_error(rb_catch(d, over = fishing, logged = one, no_ping = "voyage", logbook = book()), "0 or more")
   one$record_id[1] <- NA
-  expect_error(rb_catch(d, over = fishing, logged = one, logbook = book()), "must not be empty")
+  expect_error(rb_catch(d, over = fishing, logged = one, no_ping = "voyage", logbook = book()), "must not be empty")
+})
+
+test_that("the user says what becomes of a record with none of the chosen pings", {
+  d <- sea()
+  dir <- withr::local_tempdir()
+  expect_error(rb_catch(d, over = fishing, logged = told(), logbook = book()), "Say in `no_ping`")
+  expect_error(rb_catch(d, over = fishing, logged = told(), no_ping = "day", logbook = book()), "Say in `no_ping`")
+  land <- data.frame(landing_id = 1L, vid = 1L, date = day(0), port_id = 7L)
+  kg <- data.frame(landing_id = 1L, kg = 60)
+  expect_error(rb_catch(d, over = fishing, landed = kg, no_ping = "voyage", landings = land), "is for the `logged`")
+  out <- quiet(rb_catch(d, over = fishing, logged = told(), no_ping = "unplaced", logbook = book(), save_to = dir))
+  # record 13 stays off its voyage's pings, the others are as before
+  expect_equal(sum(out$logged_kg[9:14]), 0)
+  expect_equal(out$logged_kg[2:4], c(100, 200, 100))
+  expect_false("voyage" %in% out$logged_basis)
+  left <- file_of(dir, "catch_unplaced_logged")
+  expect_equal(left$reason[left$record_id == 13], "none_chosen")
+  expect_equal(sum(out$logged_kg) + sum(left$kg), sum(told()$kg))
 })

@@ -1,7 +1,7 @@
 # row_catch.R — the catch row of the flow diagram: which part of the catch is the ping's?
 #
-# The two choices are the user's, and neither has a default (the maintainer, 2026-12-30): which pings share the catch, and
-# whether it is the logged catch or the landed. The links between pings, records and landings are worked out again from the
+# The choices are the user's, and none has a default (the maintainer, 2026-12-30): which pings share the catch, whether it is
+# the logged catch or the landed, and what becomes of a record with none of those pings. The links between pings, records and landings are worked out again from the
 # tables rb_record() was given, by the same code: a ping that several records claim can only say "several".
 
 #' Which part of the catch is the ping's?
@@ -16,10 +16,14 @@
 #' **You choose which catch**: `logged`, as the skipper wrote it, or `landed`, as it was weighed. They are two measures of
 #' the same fish, so they are never added. One call takes one of them. Call the function twice to have both, in two columns.
 #'
+#' **You choose what becomes of a record with none of those pings**, in `no_ping`: `"voyage"` moves its catch to the chosen
+#' pings of its voyage, `"unplaced"` lists it as unplaced. The first keeps more of the catch on the map, the second keeps every
+#' kilogram inside the record it was logged for.
+#'
 #' # Where the kilograms go
 #'
-#' * **Logged:** a record's catch goes to the chosen pings of that record (`"record"`). If it has none, it goes to all the
-#'   chosen pings of the voyage the record lies in (`"voyage"`).
+#' * **Logged:** a record's catch goes to the chosen pings of that record (`"record"`). If it has none
+#'   and `no_ping = "voyage"`, it goes to all the chosen pings of the voyage the record lies in (`"voyage"`).
 #' * **Landed:** a landing's catch goes to the chosen pings of the voyages it came from (`"landing"`). A ping whose record
 #'   names its landing takes from that one alone.
 #'
@@ -42,6 +46,8 @@
 #'   Needs `logbook`.
 #' @param landed The landed catch, a row for each landing and species: `landing_id`, `kg` and, if you have it, `species`.
 #'   Needs `landings`, or a `logbook` that names them.
+#' @param no_ping For the `logged` catch: `"voyage"` or `"unplaced"`, what becomes of a record that has none of the chosen
+#'   pings. A landing's catch is over whole voyages already, so with `landed` it is left out.
 #' @param logbook,landings,gears,abroad The same tables that [rb_record()] was given.
 #' @param save_to A folder. The tables behind the row are written there, for the logged catch `ping_catch_logged.parquet`, a
 #'   row for each ping, record and species (`vid`, `time`, `record_id`, `species`, `kg`, `basis`), and
@@ -63,13 +69,14 @@
 #' logbook <- data.frame(record_id = 11, vid = 1, date = as.Date(at(0)), gear = "OTB", t2 = at(1), t3 = at(3))
 #' landings <- data.frame(landing_id = 501, vid = 1, date = as.Date(at(0)), port_id = 7)
 #' pings |>
-#'   rb_catch(over = fishing, logged = data.frame(record_id = 11, kg = 1000), logbook = logbook) |>
+#'   rb_catch(over = fishing, logged = data.frame(record_id = 11, kg = 1000), no_ping = "voyage", logbook = logbook) |>
 #'   rb_catch(over = fishing, landed = data.frame(landing_id = 501, kg = 900), landings = landings)
 rb_catch <- function(
   pings,
   over,
   logged = NULL,
   landed = NULL,
+  no_ping = NULL,
   logbook = NULL,
   landings = NULL,
   gears = NULL,
@@ -92,6 +99,15 @@ rb_catch <- function(
   }
   what <- if (is.null(landed)) "logged" else "landed"
   key <- if (what == "logged") "record_id" else "landing_id"
+  if (what == "logged" && !(is.character(no_ping) && length(no_ping) == 1 && no_ping %in% c("voyage", "unplaced"))) {
+    rlang::abort(c(
+      "Say in `no_ping` what becomes of a record with none of the chosen pings.",
+      i = "\"voyage\" moves its catch to the chosen pings of its voyage, \"unplaced\" lists it as unplaced."
+    ))
+  }
+  if (what == "landed" && !is.null(no_ping)) {
+    rlang::abort("`no_ping` is for the `logged` catch: a landing's is over whole voyages already.")
+  }
   if (what == "logged" && is.null(logbook)) {
     rlang::abort("The `logged` catch needs the `logbook`: the table rb_record() was given.")
   }
@@ -134,7 +150,7 @@ rb_catch <- function(
   )
   rec <- if (!is.null(logbook)) .rb_record_logbook(con, logbook, gears, sea, voyage, NULL)
   unit <- if (what == "logged") {
-    .rb_catch_logged(con, given, rec, sea, voyage)
+    .rb_catch_logged(con, given, rec, sea, voyage, no_ping)
   } else {
     .rb_catch_landed(con, given, rec, landings, sea, voyage, abroad)
   }
@@ -233,7 +249,7 @@ rb_catch <- function(
 
 # The pings of each record's catch (`ping`: id, vid, time, basis) and, for every record with a catch, what to say if it has
 # none (`reason`, as SQL).
-.rb_catch_logged <- function(con, given, rec, sea, voyage) {
+.rb_catch_logged <- function(con, given, rec, sea, voyage, no_ping) {
   temp <- function(...) .rb_temp_table(con, sprintf(...))
   own <- temp(
     "SELECT m.record_id AS id, m.vid, m.time FROM %s m JOIN %s s USING (vid, time)
@@ -257,10 +273,11 @@ rb_catch <- function(
     ping = temp(
       "SELECT id, vid, time, 'record' AS basis FROM %s
        UNION ALL
-       SELECT u.id, s.vid, s.time, 'voyage' FROM %s u JOIN %s s USING (vid, voyage_id) WHERE s.n > 0",
+       SELECT u.id, s.vid, s.time, 'voyage' FROM %s u JOIN %s s USING (vid, voyage_id) WHERE s.n > 0 AND %s",
       own,
       up,
-      sea
+      sea,
+      no_ping == "voyage"
     ),
     reason = sprintf(
       "SELECT c.id, CASE WHEN b.record_id IS NULL THEN 'no_record' WHEN b.vid IS NULL THEN 'no_vessel'

@@ -9,6 +9,7 @@ rb_catch(
   over,
   logged = NULL,
   landed = NULL,
+  no_ping = NULL,
   logbook = NULL,
   landings = NULL,
   gears = NULL,
@@ -28,6 +29,9 @@ Needs \code{logbook}.}
 
 \item{landed}{The landed catch, a row for each landing and species: \code{landing_id}, \code{kg} and, if you have it, \code{species}.
 Needs \code{landings}, or a \code{logbook} that names them.}
+
+\item{no_ping}{For the \code{logged} catch: \code{"voyage"} or \code{"unplaced"}, what becomes of a record that has none of the chosen
+pings. A landing's catch is over whole voyages already, so with \code{landed} it is left out.}
 
 \item{logbook, landings, gears, abroad}{The same tables that \code{\link[=rb_record]{rb_record()}} was given.}
 
@@ -51,11 +55,15 @@ ping of a logbook record, whatever the vessel did.
 
 \strong{You choose which catch}: \code{logged}, as the skipper wrote it, or \code{landed}, as it was weighed. They are two measures of
 the same fish, so they are never added. One call takes one of them. Call the function twice to have both, in two columns.
+
+\strong{You choose what becomes of a record with none of those pings}, in \code{no_ping}: \code{"voyage"} moves its catch to the chosen
+pings of its voyage, \code{"unplaced"} lists it as unplaced. The first keeps more of the catch on the map, the second keeps every
+kilogram inside the record it was logged for.
 }
 \section{Where the kilograms go}{
 \itemize{
-\item \strong{Logged:} a record's catch goes to the chosen pings of that record (\code{"record"}). If it has none, it goes to all the
-chosen pings of the voyage the record lies in (\code{"voyage"}).
+\item \strong{Logged:} a record's catch goes to the chosen pings of that record (\code{"record"}). If it has none
+and \code{no_ping = "voyage"}, it goes to all the chosen pings of the voyage the record lies in (\code{"voyage"}).
 \item \strong{Landed:} a landing's catch goes to the chosen pings of the voyages it came from (\code{"landing"}). A ping whose record
 names its landing takes from that one alone.
 }
@@ -82,7 +90,7 @@ pings <- data.frame(
 logbook <- data.frame(record_id = 11, vid = 1, date = as.Date(at(0)), gear = "OTB", t2 = at(1), t3 = at(3))
 landings <- data.frame(landing_id = 501, vid = 1, date = as.Date(at(0)), port_id = 7)
 pings |>
-  rb_catch(over = fishing, logged = data.frame(record_id = 11, kg = 1000), logbook = logbook) |>
+  rb_catch(over = fishing, logged = data.frame(record_id = 11, kg = 1000), no_ping = "voyage", logbook = logbook) |>
   rb_catch(over = fishing, landed = data.frame(landing_id = 501, kg = 900), landings = landings)
 }
 \seealso{

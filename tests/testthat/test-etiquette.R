@@ -714,6 +714,7 @@ etiquette_cases <- local({
           pings = dplyr::mutate(fresh(dk), voyage_id = 1L, hours = 1),
           over = TRUE,
           logged = tibble::tibble(record_id = 1L, kg = 100),
+          no_ping = "voyage",
           logbook = tibble::tibble(record_id = 1L, vid = dk$vid[1], date = at, gear = "OTB", t2 = at, t3 = at + 7200)
         )
       },
