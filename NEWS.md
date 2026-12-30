@@ -1,10 +1,17 @@
+# ramb 2026.12.30.6
+
+- `?rb_activity`: how sure it is, gear by gear, measured anew with the changes of today: four years of a national fleet's logged
+  times, Norway's reports of 2023, and public tracks with a person's label on each ping. The older figures were of a few boats a
+  gear and too good for bottom trawls (4 to 5 % of the hours wrong, against 9). Pots have figures of their own now.
+
 # ramb 2026.12.30.5
 
 - `rb_activity()` gives its answers side by side. `fishing` is the best one, the logged times first, as before. Beside it stand
   `fishing_track`, as if there were no log, and `fishing_speed`, the vessel's fishing speed alone. Choose one, or compare them.
 - `rb_activity()` no longer takes a vessel's steaming for its work. Where a vessel's usual speed of the work is above the
   upper limit of the middle vessel with that gear, it takes the middle vessel's range, as one with too few pings does. Few
-  vessels are touched, and held against logged times no gear got worse.
+  vessels are touched. Held against four years of a national fleet's logged times, midwater trawls went from 13.7 to 12.5 % of
+  the hours at sea wrong, and no other gear changed by a tenth of a point.
 
 # ramb 2026.12.30.4
 

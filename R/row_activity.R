@@ -56,20 +56,25 @@
 #'
 #' @section How sure is it:
 #' Not equally for every gear, and logged or measured times are better wherever there are any. What follows is of the pings
-#' with no logged time. Held against a national
-#' fleet's logged times, two years, up to twelve boats a gear and year, the hours called fishing were:
+#' with no logged time. The function was held against a national fleet's logged times in four years, on the days on which
+#' every haul has its times, and against Norway's skippers' reports of 2023, with a ping every ten minutes. *Wrong* is the
+#' share of all hours at sea on those days that it called fishing and the log did not, or the other way round.
 #'
-#' * **bottom trawls**: 106 to 108 % of the logged, and 4 to 5 % of all hours at sea wrong. Good enough to fill the gaps
-#'   of a logbook;
-#' * **longlines**: 115 %, and 8 % of the hours at sea wrong. Usable, a little too much;
-#' * **midwater trawls**: 113 to 129 %, and 9 to 11 % of the hours at sea wrong (2016 and 2023, up to 30 boats a year). Most
-#'   of what is too much is searching at the speed of the tow, far from any logged haul. Do not trust the hours alone;
-#' * **dredges**: 128 %. The boats go as fast between the hauls as in them, which no speed can part. Do not trust the hours
-#'   alone;
-#' * **demersal seines**: 99 to 113 %, and 20 to 22 % of the hours at sea wrong (2016, 2018 and 2023, 30 boats a year). The
-#'   sum is near, but which hours they are is often wrong;
-#' * **nets**: a logbook that enters the working day cannot judge them. On public tracks with the hauling noted on board or
-#'   by observers, most of them of nets, 10 % of the pings were wrong in Italy, 16 % in Madagascar and 19 % in Denmark.
+#' * **bottom trawls**: 104 % of the logged hours, and 9 % of the hours at sea wrong (6 % for Norway lobster, 8 % for shrimp,
+#'   10 % for fish). In Norway 96 to 110 %, and 14 to 15 % wrong;
+#' * **longlines**: 104 %, and 10 % wrong (9 to 15 %, by the way the line is baited and stored). In Norway 98 %, and 16 %
+#'   wrong;
+#' * **midwater trawls**: 112 %, and 13 % wrong; in Norway 93 %, and 7 % wrong. Most of what is too much is searching at the
+#'   speed of the tow, far from any logged haul;
+#' * **dredges**: 126 %, and 19 % wrong. The boats go as fast between the hauls as in them, which no speed can part. Do not
+#'   trust the hours alone;
+#' * **demersal seines**: 107 %, and 21 % wrong. The sum is near, but which hours they are is often wrong. Norway's reports
+#'   count the whole operation, of which this is 58 %;
+#' * **nets**: 104 %, and 20 % wrong, but many of the logs enter the working day, steaming between the nets and all, and cannot
+#'   judge them. On public tracks, a person's label on each ping, 9 % of the pings were wrong in Italy, 10 % in Madagascar and
+#'   19 % in Denmark (40 % on the one boat with trammel nets);
+#' * **pots**, by the speed alone: on six public sets with the hauling labelled 2, 4, 8, 11, 15 and 28 % of the pings were
+#'   wrong. Mostly it is too much: a boat that creeps or waits at the speed it hauls at.
 #'
 #' With a ping an hour or less often the short parts fall between the pings.
 #'
@@ -85,8 +90,8 @@
 #'   voyage within `window_s` either side. 300, five minutes, by default; 0 reads each ping's own. It matters for `"pots"`,
 #'   `"jig"` and `"other"`, whose fishing is told by the speed alone: too long a window runs a short haul together with the
 #'   steaming beside it, too short a one lets a single odd speed through. Where the pings are further apart than the
-#'   window nothing is smoothed. For the other gears, read voyage by voyage, it only goes into the vessel's fishing speed,
-#'   and seldom changes the answer.
+#'   window nothing is smoothed: with a ping every ten minutes, 600 did a little better than 300. For the other
+#'   gears, read voyage by voyage, it only goes into the vessel's fishing speed, and seldom changes the answer.
 #' @param save_to A folder. The table behind the row is written there as `fishing_range.parquet`: for each vessel and gear
 #'   the fishing speed (`speed_min`, `speed_max`, and `range_basis`: `"own"`, `"others"` or `"none"`), and, where the
 #'   voyage was read whole, the cruising speed and the speed of the work it was read at (`cruising_kn`, `work_kn`). The
