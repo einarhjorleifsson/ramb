@@ -1,3 +1,11 @@
+# ramb 2026.12.30.4
+
+- `rb_activity(window_s = )`: how far either side of a ping its speed is read over is now the user's to set, and **five minutes by
+  default, ten before** (`window_s = 600` gives the old answer). Ten ran short hauls together with the steaming beside them. It
+  changes the answer for pots, jigs and other gear, which are read by their speed; trawls, seines, lines and nets hardly change.
+  Wrong pings on five public sets of pot boats with the hauling noted, ten minutes against five: 12.2 and 9.1 %, 30.2 and 28.1,
+  7.8 and 7.3, 4.5 and 4.0, 3.1 and 2.1.
+
 # ramb 2026.12.30.3
 
 - `rb_port()` gave wrong port calls, with no message, when the pings had a column `id`: the user's `id` was read as the port

@@ -564,7 +564,7 @@
 # neighbouring pings see the same shape and are not separate witnesses, so each counts for less than one
 .rb_vp_witness_weight <- .5
 
-# Pots, jigs and other gear, by the vessel's fishing speed alone. `d$smooth` is the speed over ten minutes either side.
+# Pots, jigs and other gear, by the vessel's fishing speed alone. `d$smooth` is the speed smoothed over rb_activity()'s `window_s`.
 .rb_read_by_speed <- function(d, gear, range) {
   work <- d$smooth >= range[1] & d$smooth <= range[2]
   word <- ifelse(work, if (gear == "jig") "jigging" else "hauling", "steaming")

@@ -70,6 +70,12 @@
 #'   `"pelagic"` (midwater trawl), `"dredge"`, `"seine"` (demersal seine), `"line"` (longline), `"nets"` (set nets),
 #'   `"pots"`, `"jig"`, `"purse"` (purse seine) or `"other"`. `NULL`, the default, where `gear` holds these words or ICES
 #'   gear or metier codes, such as `OTB` or `OTB_DEF_>=120_0_0`.
+#' @param window_s Half the speed window, in seconds: a ping's speed is read as the median of the vessel's speeds in the
+#'   voyage within `window_s` either side. 300, five minutes, by default; 0 reads each ping's own. It matters for `"pots"`,
+#'   `"jig"` and `"other"`, whose fishing is told by the speed alone: too long a window runs a short haul together with the
+#'   steaming beside it, too short a one lets a single odd speed through. Where the pings are further apart than the
+#'   window nothing is smoothed. For the other gears, read voyage by voyage, it only goes into the vessel's fishing speed,
+#'   and seldom changes the answer.
 #' @param save_to A folder. The table behind the row is written there as `fishing_range.parquet`: for each vessel and gear
 #'   the fishing speed (`speed_min`, `speed_max`, and `range_basis`: `"own"`, `"others"` or `"none"`), and, where the
 #'   voyage was read whole, the cruising speed and the speed of the work it was read at (`cruising_kn`, `work_kn`). The
@@ -95,7 +101,22 @@
 #' table(out$activity, out$section)
 #' # the hours fished
 #' sum(rb_effort(out)$hours[out$fishing])
-rb_activity <- function(pings, gears = NULL, save_to = NULL) {
+rb_activity <- function(
+  pings,
+  gears = NULL,
+  window_s = 300,
+  save_to = NULL
+) {
+  if (
+    !(is.numeric(window_s) &&
+      length(window_s) == 1 &&
+      is.finite(window_s) &&
+      window_s >= 0)
+  ) {
+    rlang::abort(
+      "`window_s` must be one number of seconds, 0 or more: how far either side of a ping its speed is read over."
+    )
+  }
   proto <- .rb_check_input(
     pings,
     "rb_activity",
@@ -167,7 +188,7 @@ FROM b ORDER BY rb_k",
       sub(
         "PARTITION BY vid",
         "PARTITION BY vid, gear, voyage_id",
-        .rb_speed_smooth_sql("speed", 600),
+        .rb_speed_smooth_sql("speed", window_s),
         fixed = TRUE
       )
     )
@@ -362,7 +383,7 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
   data.frame(gear = g, rb_kind = as.character(kind))[!is.na(kind), ]
 }
 
-# Each vessel's fishing speed with each kind of gear, from its own speeds over ten minutes either side
+# Each vessel's fishing speed with each kind of gear, from its own speeds smoothed over `window_s`
 .rb_activity_ranges <- function(con, x) {
   g <- DBI::dbGetQuery(
     con,

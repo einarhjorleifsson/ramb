@@ -4,7 +4,7 @@
 \alias{rb_activity}
 \title{What was the vessel doing?}
 \usage{
-rb_activity(pings, gears = NULL, save_to = NULL)
+rb_activity(pings, gears = NULL, window_s = 300, save_to = NULL)
 }
 \arguments{
 \item{pings}{The pings from \code{\link[=rb_gear]{rb_gear()}}: a data frame or a lazy DuckDB table with \code{vid}, \code{time}, \code{lon}, \code{lat}, \code{speed}
@@ -16,6 +16,13 @@ them all, and nets are hauled on a later voyage than they were set.}
 \code{"pelagic"} (midwater trawl), \code{"dredge"}, \code{"seine"} (demersal seine), \code{"line"} (longline), \code{"nets"} (set nets),
 \code{"pots"}, \code{"jig"}, \code{"purse"} (purse seine) or \code{"other"}. \code{NULL}, the default, where \code{gear} holds these words or ICES
 gear or metier codes, such as \code{OTB} or \verb{OTB_DEF_>=120_0_0}.}
+
+\item{window_s}{Half the speed window, in seconds: a ping's speed is read as the median of the vessel's speeds in the
+voyage within \code{window_s} either side. 300, five minutes, by default; 0 reads each ping's own. It matters for \code{"pots"},
+\code{"jig"} and \code{"other"}, whose fishing is told by the speed alone: too long a window runs a short haul together with the
+steaming beside it, too short a one lets a single odd speed through. Where the pings are further apart than the
+window nothing is smoothed. For the other gears, read voyage by voyage, it only goes into the vessel's fishing speed,
+and seldom changes the answer.}
 
 \item{save_to}{A folder. The table behind the row is written there as \code{fishing_range.parquet}: for each vessel and gear
 the fishing speed (\code{speed_min}, \code{speed_max}, and \code{range_basis}: \code{"own"}, \code{"others"} or \code{"none"}), and, where the

@@ -473,3 +473,36 @@ test_that("a boat with two trawls has a speed for each", {
   expect_equal(g$work_kn, c(3.8, 2.4), tolerance = .1)
   expect_gt(mean(r$fishing == (d$truth == "towing")), .95)
 })
+
+test_that("`window_s` is how far either side the speed is read over, five minutes unless said", {
+  # a pot boat, a ping a minute: twelve strings hauled in eight minutes each, a quarter of an hour's steaming between them
+  min <- c(40, rep(c(8, 15), 12), 40)
+  kn <- rep(c(8, rep(c(1, 7), 12), 8), min)
+  d <- data.frame(
+    vid = 1L,
+    voyage_id = 1L,
+    gear = "FPO",
+    time = as.POSIXct("2024-06-01", tz = "UTC") + 60 * seq_along(kn),
+    lon = -20 + cumsum(kn) / 60 / 26.3,
+    lat = 64,
+    speed = kn * withr::with_seed(1, exp(rnorm(length(kn), 0, .08)))
+  )
+  hauled <- kn == 1
+  r <- rb_activity(d)
+  expect_identical(rb_activity(d, window_s = 300), r)
+  expect_identical(r$fishing, hauled)
+  # ten minutes: hauls this short are lost
+  expect_gt(mean(rb_activity(d, window_s = 600)$fishing != hauled), .2)
+  # one odd speed in a haul: believed where each ping's own is read, and not otherwise
+  odd <- which(hauled)[4]
+  d$speed[odd] <- 9
+  expect_true(rb_activity(d)$fishing[odd])
+  own <- rb_activity(d, window_s = 0)$fishing
+  expect_identical(which(own != hauled), odd)
+  z <- dplyr::collect(rb_activity(as_lazy(d), window_s = 0))
+  expect_identical(z$fishing[order(z$time)], own)
+
+  for (w in list(-1, NA_real_, Inf, c(300, 600), "300", NULL)) {
+    expect_error(rb_activity(d, window_s = w), "`window_s` must be one number")
+  }
+})
