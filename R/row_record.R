@@ -192,7 +192,7 @@ FROM (SELECT *, coalesce(%s, FALSE) AS rb_ok, CASE WHEN rb_ok AND voyage_id IS N
       } else {
         sprintf(
           "LEFT JOIN %s l ON l.vid = p.rb_vid AND l.voyage_id = p.voyage_id",
-          land
+          land$voyage
         )
       }
     ))
@@ -318,7 +318,8 @@ FROM (SELECT *, coalesce(%s, FALSE) AS rb_ok, CASE WHEN rb_ok AND voyage_id IS N
 )
 
 # The logbook's part: the stretch of each record, and the pings in it. Gives the names of two temporary tables, `window`
-# (a row a record and phase) and `ping` (a row a ping), and whether any record names its landing.
+# (a row a record and phase) and `ping` (a row a ping); and for rb_catch() those of `match` (a row a ping and record that
+# claims it) and `table` (the logbook as it is read); and whether any record names its landing.
 .rb_record_logbook <- function(con, logbook, gears, sea, voyage, save_to) {
   call <- rlang::caller_env()
   b <- .rb_record_table(
@@ -521,6 +522,8 @@ LEFT JOIN t ON t.vid = b.vid LEFT JOIN w ON w.record_id = b.record_id",
   list(
     window = window,
     ping = ping,
+    match = match,
+    table = b,
     names_landing = DBI::dbGetQuery(
       con,
       sprintf("SELECT count(landing_id) > 0 AS x FROM %s", b)
@@ -533,8 +536,9 @@ LEFT JOIN t ON t.vid = b.vid LEFT JOIN w ON w.record_id = b.record_id",
 # (fishycode decision 470).
 .rb_landing_days <- 3
 
-# The landings' part: the voyages each came from. Gives the name of a temporary table with a row a voyage: how many
-# landings it went to, and which where it is one.
+# The landings' part: the voyages each came from. Gives the name of a temporary table `voyage` with a row a voyage: how many
+# landings it went to, and which where it is one; and for rb_catch() that of `link`, a row a landing and voyage, or a
+# landing and in `basis` why it has none.
 .rb_record_landings <- function(con, landings, rec, voyage, abroad, save_to) {
   stops <- .rb_temp_table(
     con,
@@ -561,9 +565,12 @@ WHERE i = 1 AND landing_id IS NOT NULL",
   }
   # every voyage with a record that names a landing is the logbook's to give
   if (is.null(landings)) {
-    link <- sprintf(
-      "SELECT landing_id, vid, voyage_id, 'record' AS basis FROM %s",
-      logged
+    link <- .rb_temp_table(
+      con,
+      sprintf(
+        "SELECT landing_id, vid, voyage_id, 'record' AS basis FROM %s",
+        logged
+      )
     )
   } else {
     l <- .rb_record_table(
@@ -663,16 +670,18 @@ LEFT JOIN %3$s v ON v.vid = u.vid AND v.voyage_id = u.voyage_id",
       con,
       order = c("vid", "date", "landing_id", "voyage_id")
     )
-    link <- sprintf("SELECT * FROM %s WHERE voyage_id IS NOT NULL", link)
   }
-  .rb_temp_table(
-    con,
-    sprintf(
-      "SELECT vid, voyage_id, count(DISTINCT landing_id) AS n, any_value(landing_id) AS landing_id,
-              CASE WHEN bool_or(basis = 'record') THEN 'record' ELSE 'track' END AS basis
-       FROM (%s) GROUP BY vid, voyage_id",
-      link
-    )
+  list(
+    voyage = .rb_temp_table(
+      con,
+      sprintf(
+        "SELECT vid, voyage_id, count(DISTINCT landing_id) AS n, any_value(landing_id) AS landing_id,
+                CASE WHEN bool_or(basis = 'record') THEN 'record' ELSE 'track' END AS basis
+         FROM %s WHERE voyage_id IS NOT NULL GROUP BY vid, voyage_id",
+        link
+      )
+    ),
+    link = link
   )
 }
 

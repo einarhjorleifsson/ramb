@@ -1,3 +1,12 @@
+# ramb 2026.12.30
+
+- `rb_catch()`, the last row of the flow: which part of the catch is the ping's? You choose which pings share it, by any
+  condition (`over = fishing`), and whether it is the catch as `logged` or as `landed`; neither has a default. The kilograms
+  follow the hours. A record with none of the chosen pings gives its catch to its voyage's; what finds no ping is told and
+  listed with the reason, so nothing is lost. `ping_catch_logged.parquet` has the species.
+- With it the ten rows are complete: `rb_vessel()`, `rb_clock()`, `rb_flag()`, `rb_port()`, `rb_voyage()`, `rb_record()`,
+  `rb_gear()`, `rb_activity()`, `rb_effort()` and `rb_catch()`.
+
 # ramb 2026.12.29.13
 
 - `rb_vessel()`, the first row of the flow: whose device sent the ping? It puts the vessel in `vid`, from labels, checked by

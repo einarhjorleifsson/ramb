@@ -125,6 +125,16 @@
     c("hours", "kw_hours", "pressure", "interval_flag", "effort_basis"),
     after = "rb_activity"
   ),
+  .rb_step(
+    "rb_catch",
+    "catch",
+    "row",
+    "pings",
+    c("vid", "time", "voyage_id", "hours"),
+    # one call adds the first two, another the last
+    c("logged_kg", "logged_basis", "landed_kg", "landed_basis"),
+    after = "rb_effort"
+  ),
   # vessel: which ids of two position feeds are one vessel, and which vessel each tracking unit is
   .rb_step(
     "rb_link_vessel_tracks",

@@ -58,6 +58,7 @@ unique(out[c("feed", "lag_s", "lag_basis")])
 
 Other rows of the flow:
 \code{\link[=rb_activity]{rb_activity()}},
+\code{\link[=rb_catch]{rb_catch()}},
 \code{\link[=rb_effort]{rb_effort()}},
 \code{\link[=rb_flag]{rb_flag()}},
 \code{\link[=rb_gear]{rb_gear()}},

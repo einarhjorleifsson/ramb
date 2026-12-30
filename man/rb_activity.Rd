@@ -113,6 +113,7 @@ Joo, R., et al. (2013) Hidden Markov models: the best models for forager movemen
 \code{\link[=rb_effort]{rb_effort()}}, the row after.
 
 Other rows of the flow:
+\code{\link[=rb_catch]{rb_catch()}},
 \code{\link[=rb_clock]{rb_clock()}},
 \code{\link[=rb_effort]{rb_effort()}},
 \code{\link[=rb_flag]{rb_flag()}},

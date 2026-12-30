@@ -706,6 +706,23 @@ etiquette_cases <- local({
       note = "a row of the flow; `logbook`, `landings` and `gears` may be lazy too."
     ),
     list(
+      fn = "rb_catch",
+      main = "pings",
+      args = function() {
+        at <- min(dk$time)
+        list(
+          pings = dplyr::mutate(fresh(dk), voyage_id = 1L, hours = 1),
+          over = TRUE,
+          logged = tibble::tibble(record_id = 1L, kg = 100),
+          logbook = tibble::tibble(record_id = 1L, vid = dk$vid[1], date = at, gear = "OTB", t2 = at, t3 = at + 7200)
+        )
+      },
+      shape = "same",
+      lazy = TRUE,
+      sf = TRUE,
+      note = "a row of the flow; `over` is a condition, and the tables may be lazy too."
+    ),
+    list(
       fn = "rb_gear",
       main = "pings",
       args = function() {

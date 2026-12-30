@@ -28,6 +28,7 @@ reference:
   - rb_gear
   - rb_activity
   - rb_effort
+  - rb_catch
 - title: "Vessel: link feeds, and which vessel a unit is"
   contents:
   - rb_link_vessel_tracks

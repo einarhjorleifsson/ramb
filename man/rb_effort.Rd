@@ -54,6 +54,7 @@ sum(out$hours[out$fishing])
 \seealso{
 Other rows of the flow:
 \code{\link[=rb_activity]{rb_activity()}},
+\code{\link[=rb_catch]{rb_catch()}},
 \code{\link[=rb_clock]{rb_clock()}},
 \code{\link[=rb_flag]{rb_flag()}},
 \code{\link[=rb_gear]{rb_gear()}},

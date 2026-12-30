@@ -63,6 +63,7 @@ rb_port(pings, ports)
 
 Other rows of the flow:
 \code{\link[=rb_activity]{rb_activity()}},
+\code{\link[=rb_catch]{rb_catch()}},
 \code{\link[=rb_clock]{rb_clock()}},
 \code{\link[=rb_effort]{rb_effort()}},
 \code{\link[=rb_flag]{rb_flag()}},
