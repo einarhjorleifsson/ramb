@@ -94,28 +94,30 @@ rb_port <- function(
   # Each ping meets the latest call that began by then. It lies in that call or, at sea, after it; where the call before
   # ends at the very second this one begins, a ping of that second is the earlier's. Before a vessel's first call there is
   # none to meet, and the port ahead is the first call's.
+  # What the SQL adds is named `rb_`: beside `p.*` a column of the user's by the same name would be read in its place.
   out <- dplyr::tbl(
     con,
     dplyr::sql(sprintf(
       "
-WITH calls AS (SELECT vid, CAST(port_call_id AS INTEGER) AS id, port_id, T_in, T_out, evidence FROM (%1$s)),
-c AS (SELECT *, lag(id) OVER w AS id0, lag(port_id) OVER w AS port0, lag(T_out) OVER w AS T_out0,
-             lag(evidence) OVER w AS evidence0, lead(port_id) OVER w AS port9
-      FROM calls WINDOW w AS (PARTITION BY vid ORDER BY id)
-      QUALIFY row_number() OVER (PARTITION BY vid, T_in ORDER BY id DESC) = 1),
-f AS (SELECT vid, arg_min(port_id, id) AS port1 FROM calls GROUP BY vid),
+WITH calls AS (SELECT vid, CAST(port_call_id AS INTEGER) AS rb_id, port_id AS rb_port, T_in AS rb_in_at,
+                      T_out AS rb_out_at, evidence AS rb_ev FROM (%1$s)),
+c AS (SELECT *, lag(rb_id) OVER w AS rb_id0, lag(rb_port) OVER w AS rb_port0, lag(rb_out_at) OVER w AS rb_out0,
+             lag(rb_ev) OVER w AS rb_ev0, lead(rb_port) OVER w AS rb_port9
+      FROM calls WINDOW w AS (PARTITION BY vid ORDER BY rb_id)
+      QUALIFY row_number() OVER (PARTITION BY vid, rb_in_at ORDER BY rb_id DESC) = 1),
+f AS (SELECT vid, arg_min(rb_port, rb_id) AS rb_port1 FROM calls GROUP BY vid),
 p AS (SELECT *, (%2$s) AS rb_ok FROM (%3$s)),
-j AS (SELECT p.*, c.id, c.port_id AS rb_port, c.T_out, c.evidence, c.id0, c.port0, c.evidence0, c.port9,
-             coalesce(rb_ok AND c.T_out0 >= p.time, FALSE) AS rb_before
-      FROM p ASOF LEFT JOIN c ON p.vid = c.vid AND p.time >= c.T_in),
-k AS (SELECT j.*, f.port1, coalesce(rb_ok AND (rb_before OR j.time <= T_out), FALSE) AS rb_in FROM j LEFT JOIN f ON f.vid = j.vid)
+j AS (SELECT p.*, c.* EXCLUDE (vid, rb_in_at, rb_out0), coalesce(p.rb_ok AND c.rb_out0 >= p.time, FALSE) AS rb_before
+      FROM p ASOF LEFT JOIN c ON p.vid = c.vid AND p.time >= c.rb_in_at),
+k AS (SELECT j.*, f.rb_port1, coalesce(j.rb_ok AND (j.rb_before OR j.time <= j.rb_out_at), FALSE) AS rb_in
+      FROM j LEFT JOIN f ON f.vid = j.vid)
 SELECT %4$s,
-       CASE WHEN rb_before THEN id0 WHEN rb_in THEN id END AS port_call_id,
-       CASE WHEN rb_before THEN port0 WHEN rb_in THEN rb_port END AS port_id,
-       CASE WHEN rb_before THEN id0 WHEN rb_ok THEN id END AS last_port_call_id,
+       CASE WHEN rb_before THEN rb_id0 WHEN rb_in THEN rb_id END AS port_call_id,
+       CASE WHEN rb_before THEN rb_port0 WHEN rb_in THEN rb_port END AS port_id,
+       CASE WHEN rb_before THEN rb_id0 WHEN rb_ok THEN rb_id END AS last_port_call_id,
        CASE WHEN rb_ok AND NOT rb_in THEN rb_port END AS port_from,
-       CASE WHEN rb_ok AND NOT rb_in THEN CASE WHEN id IS NULL THEN port1 ELSE port9 END END AS port_to,
-       CASE WHEN rb_before THEN evidence0 WHEN rb_in THEN evidence WHEN rb_ok THEN 'none' END AS port_basis
+       CASE WHEN rb_ok AND NOT rb_in THEN CASE WHEN rb_id IS NULL THEN rb_port1 ELSE rb_port9 END END AS port_to,
+       CASE WHEN rb_before THEN rb_ev0 WHEN rb_in THEN rb_ev WHEN rb_ok THEN 'none' END AS port_basis
 FROM k",
       paste("SELECT * FROM", calls),
       usable,

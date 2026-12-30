@@ -1,3 +1,9 @@
+# ramb 2026.12.30.3
+
+- `rb_port()` gave wrong port calls, with no message, when the pings had a column `id`: the user's `id` was read as the port
+  call's number, and `rb_voyage()` then made each ping at sea a voyage of its own. A column `T_out` put every ping in port, and
+  `evidence` or `port1` stopped it. The user's columns can now have any name.
+
 # ramb 2026.12.30.2
 
 - **The map functions are gone**, all 17 of `rb_map()` and `rb_map_*()`, with their page. They live on in the package

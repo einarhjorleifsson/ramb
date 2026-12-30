@@ -472,6 +472,32 @@ test_that("rb_effort() is rb_add_effort() within the voyage, with the engine pow
   expect_equal(k$hours, c(1, 1, 1, 1, NA))
 })
 
+test_that("rb_port() is not misled by the user's own columns, whatever their names", {
+  # `id` gave wrong port calls and `T_out` put every ping in port, without a message, until 2026.12.30.3
+  P <- row_ports()
+  d <- row_trip()
+  d$i <- seq_len(nrow(d))
+  want <- rb_voyage(rb_port(d, P))
+  expect_equal(max(want$voyage_id, na.rm = TRUE), 2)
+  own <- c(
+    "id", "ID", "id0", "T_in", "T_out", "T_out0", "evidence", "evidence0",
+    "port0", "port1", "port9", "calls", "c", "f", "p", "j", "k", "w"
+  )
+  for (n in own) {
+    x <- d
+    x[[n]] <- if (startsWith(n, "T_")) d$time + 7 else 101:116
+    r <- rb_voyage(rb_port(x, P))
+    expect_equal(r[names(want)], want, info = n)
+    expect_equal(r[[n]], x[[n]], info = n)
+  }
+  # all but `ID` at once, which DuckDB takes for `id`; lazy
+  x <- d
+  x[setdiff(own, "ID")] <- 101:116
+  r <- back(rb_voyage(rb_port(as_lazy(x), P)))
+  expect_equal(r[names(want)], want)
+  expect_equal(r[names(x)], x)
+})
+
 test_that("rb_effort() skips the flagged pings, caps a silence, and gives the area only for a width", {
   d <- row_track(c(0, 1, 2, 3, 10), -20)
   d$ping_flag <- c(NA, "impossible", NA, NA, NA)
