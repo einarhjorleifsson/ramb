@@ -107,9 +107,9 @@ trust the hours alone;
 \item \strong{demersal seines}: 107 \%, and 21 \% wrong. The sum is near, but which hours they are is often wrong. Norway's reports
 count the whole operation, of which this is 58 \%;
 \item \strong{nets}: 104 \%, and 20 \% wrong, but many of the logs enter the working day, steaming between the nets and all, and cannot
-judge them. On public tracks, a person's label on each ping, 9 \% of the pings were wrong in Italy, 10 \% in Madagascar and
-19 \% in Denmark (40 \% on the one boat with trammel nets);
-\item \strong{pots}, by the speed alone: on six public sets with the hauling labelled 2, 4, 8, 11, 15 and 28 \% of the pings were
+judge them. On public tracks, a person's label on each ping, 10 \% of the pings were wrong in Italy, 16 \% in Madagascar and
+19 \% in Denmark (39 \% on the one boat with trammel nets);
+\item \strong{pots}, by the speed alone: on six public sets with the hauling labelled 2, 4, 5, 7, 8 and 15 \% of the pings were
 wrong. Mostly it is too much: a boat that creeps or waits at the speed it hauls at.
 }
 
