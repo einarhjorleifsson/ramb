@@ -1,3 +1,11 @@
+# ramb 2026.12.30.5
+
+- `rb_activity()` gives its answers side by side. `fishing` is the best one, the logged times first, as before. Beside it stand
+  `fishing_track`, as if there were no log, and `fishing_speed`, the vessel's fishing speed alone. Choose one, or compare them.
+- `rb_activity()` no longer takes a vessel's steaming for its work. Where a vessel's usual speed of the work is above the
+  upper limit of the middle vessel with that gear, it takes the middle vessel's range, as one with too few pings does. Few
+  vessels are touched, and held against logged times no gear got worse.
+
 # ramb 2026.12.30.4
 
 - `rb_activity(window_s = )`: how far either side of a ping its speed is read over is now the user's to set, and **five minutes by

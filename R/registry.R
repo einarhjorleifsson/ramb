@@ -113,7 +113,15 @@
     "row",
     "pings",
     c("vid", "time", "lon", "lat", "speed", "voyage_id", "gear"),
-    c("activity", "activity_basis", "section", "fishing", "fishing_basis"),
+    c(
+      "activity",
+      "activity_basis",
+      "section",
+      "fishing",
+      "fishing_basis",
+      "fishing_track",
+      "fishing_speed"
+    ),
     after = "rb_gear"
   ),
   .rb_step(

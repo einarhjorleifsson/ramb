@@ -31,7 +31,7 @@ default writes nothing.}
 }
 \value{
 \code{pings}, the same rows in the same order, with \code{activity}, \code{activity_basis}, \code{section}, \code{fishing} (\code{TRUE},
-\code{FALSE}, or \code{NA} for undecided) and \code{fishing_basis}.
+\code{FALSE}, or \code{NA} for undecided), \code{fishing_basis}, \code{fishing_track} and \code{fishing_speed}.
 }
 \description{
 A row of the fishing-activity flow. Every ping at sea gets a word for what the vessel does, the section of the voyage it
@@ -51,8 +51,9 @@ logbook it was held against records; hauling the ropes in is not. Some logbooks 
 those, take the words in \code{activity}. Otherwise setting is never fishing.
 
 \strong{No speed is asked for.} Each vessel's fishing speed comes from its own speeds with that gear
-(\code{\link[=rb_create_fishing_ranges]{rb_create_fishing_ranges()}}). A vessel with too few pings to show one, or whose own is far below that of the others
-with the same gear, takes the middle one of the others. So give each gear its own code: a boat with a slow trawl and a
+(\code{\link[=rb_create_fishing_ranges]{rb_create_fishing_ranges()}}). A vessel with too few pings to show one, whose own is far below that of the others
+with the same gear, or whose usual speed of the work is above the middle vessel's upper limit (its steaming, taken for the
+work), takes the middle one of the others. So give each gear its own code: a boat with a slow trawl and a
 fast one then has a speed for each.
 
 \strong{The log comes first.} Where \code{\link[=rb_record]{rb_record()}} has put a ping in a logged tow, haul or jigging, the vessel is at that work if
@@ -76,6 +77,17 @@ A purse seine is fishing in its logged operation, though which part of it the pi
 elsewhere.
 
 \code{fishing_basis} says the same, or \code{"in_port"}, or \code{"given"} where the pings came with an answer of the user's own.
+
+\strong{The answers side by side.} \code{fishing} is the best answer there is, the log first. Two more stand beside it, for the pings
+with an answer of the user's own too, so that you can choose, or see what the choice does to the hours:
+\itemize{
+\item \code{fishing_track}: as if there were no log at all, the voyage read whole or the speed;
+\item \code{fishing_speed}: the vessel's fishing speed alone, for every gear but a purse seine.
+}
+
+\code{fishing} against \code{fishing_track} shows what the logged times do; \code{fishing_track} against \code{fishing_speed}, what reading the
+voyage whole does. For pots, jigs and other gear those two are the same. Every row after this one takes the pings you give
+it, so the effort of another answer is the sum of \code{hours} over it.
 }
 \section{How sure is it}{
 

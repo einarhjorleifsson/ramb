@@ -506,3 +506,59 @@ test_that("`window_s` is how far either side the speed is read over, five minute
     expect_error(rb_activity(d, window_s = w), "`window_s` must be one number")
   }
 })
+
+test_that("a boat whose steaming was taken for its work takes the middle boat's speeds", {
+  d <- do.call(rbind, lapply(1:5, function(v) mk_voyage(2, vid = v, seed = v)))
+  # heard only while it steams, at 7 and at 9 knots: the slower is taken for its work
+  odd <- mk_voyage(2, vid = 6L, seed = 6)
+  odd$speed <- withr::with_seed(
+    1,
+    rep(c(9, 7), c(150, nrow(odd) - 150)) * exp(rnorm(nrow(odd), 0, .03))
+  )
+  odd$lon <- -20 + cumsum(odd$speed) / 60 / 26.3
+  expect_gt(sum(rb_activity(odd)$fishing_speed), 150)
+  dir <- withr::local_tempdir()
+  r <- rb_activity(rbind(d, odd), save_to = dir)
+  g <- as.data.frame(dplyr::collect(rb_read_parquet(file.path(
+    dir,
+    "fishing_range.parquet"
+  ))))
+  expect_equal(g$range_basis, c(rep("own", 5), "others"))
+  expect_equal(g$speed_max[6], stats::median(g$speed_max[1:5]))
+  expect_false(any(r$fishing_speed[r$vid == 6]))
+})
+
+test_that("the answers stand side by side: the log first, the track alone, the speed alone", {
+  d <- mk_voyage(2)
+  d$phase <- NA_character_
+  # the log has the first tow alone, twenty minutes of it before the trawl was down
+  tow <- which(d$truth == "towing")[1:120]
+  d$phase[c(tow, min(tow) - 1:20)] <- "tow"
+  r <- rb_activity(d)
+  no_log <- rb_activity(d[names(d) != "phase"])
+  expect_identical(r$fishing_track, no_log$fishing)
+  expect_identical(no_log$fishing_track, no_log$fishing)
+  expect_identical(r$fishing_speed, no_log$fishing_speed)
+  expect_false(identical(r$fishing_track, r$fishing_speed))
+
+  # by its speed alone a pot boat has one answer without a log
+  d$gear <- "FPO"
+  p <- suppressWarnings(rb_activity(d[names(d) != "phase"]))
+  expect_identical(p$fishing_track, p$fishing_speed)
+  # an answer of the user's own moves neither of the two
+  d$gear <- "OTB"
+  own <- rb_activity(cbind(d[names(d) != "phase"], fishing = TRUE))
+  expect_true(all(own$fishing))
+  expect_identical(own$fishing_track, no_log$fishing_track)
+
+  # in port neither; with no gear known, a purse seine or no speed, neither is told
+  e <- d[1:4, names(d) != "phase"]
+  e$voyage_id[1] <- NA
+  e$gear[2] <- "PS"
+  e$speed[3] <- NA
+  e$gear[4] <- NA
+  x <- rb_activity(rbind(e, transform(d[names(d) != "phase"], vid = 2L)))[1:4, ]
+  expect_identical(x$fishing_track, c(FALSE, NA, NA, NA))
+  expect_identical(x$fishing_speed, c(FALSE, NA, NA, NA))
+  expect_error(rb_activity(r), "already has")
+})
