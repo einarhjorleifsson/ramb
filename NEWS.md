@@ -1,3 +1,10 @@
+# ramb 2026.12.30.8
+
+- `rb_activity()`: **distances along a vessel's own track are the same at every longitude.** A step north or south came out too
+  long away from Greenwich (1 km as 1.05 km at 20 degrees west, 2.8 km at 170 east) and one askew too long or too short, and a
+  track across 180 degrees was torn apart. It touches the settings of lines and nets, the hauling of lines and nets, and the
+  seine's ring, and moves at most 1.2 % of the pings in any set tried.
+
 # ramb 2026.12.30.7
 
 - `rb_activity()`: **a net boat that stops at its nets is hauling, not waiting.** Lying still within 300 m of ground the vessel

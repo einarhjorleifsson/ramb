@@ -479,9 +479,13 @@
 # What the shape of a boat's own track says of the gear: used by .rb_read_voyages(). `d` is one vessel in
 # time order: voyage_id (whole numbers), e (seconds), speed (knots), lon, lat.
 
-# metres east and north, near enough for the distance between pings of one vessel
+# metres east and north, near enough for the distance between pings of one vessel. East is counted from the middle of the
+# vessel's own track, so that a step north is as long at any longitude, and the track may cross 180 degrees
 .rb_vp_to_metres <- function(d) {
-  cbind(d$lon * cos(d$lat * pi / 180), d$lat) * 111200
+  first <- d$lon[!is.na(d$lon)][1]
+  lon <- (d$lon - first + 540) %% 360 - 180
+  lon <- lon - stats::median(lon, na.rm = TRUE)
+  cbind(lon * cos(d$lat * pi / 180), d$lat) * 111200
 }
 
 # Setting shows by what comes later: the vessel hauls along the same track. For each ping, the metres to the nearest place
@@ -528,8 +532,9 @@
   if (!length(k)) {
     return(logical(n))
   }
-  x <- d$lon * cos(stats::median(d$lat) * pi / 180) * 111200
-  y <- d$lat * 111200
+  xy <- .rb_vp_to_metres(d)
+  x <- xy[, 1]
+  y <- xy[, 2]
   parts <- pmax(1, ceiling(sqrt((x[k + 1] - x[k])^2 + (y[k + 1] - y[k])^2) / 100))
   i <- rep(k, parts)
   f <- (sequence(parts) - 1) / rep(parts, parts)

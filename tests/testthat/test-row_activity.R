@@ -607,3 +607,23 @@ test_that("the answers stand side by side: the log first, the track alone, the s
   expect_identical(x$fishing_speed, c(FALSE, NA, NA, NA))
   expect_error(rb_activity(r), "already has")
 })
+
+test_that("the metres along a track are the same at every longitude, across 180 degrees too", {
+  far <- function(lon) {
+    d <- data.frame(
+      lon = (lon + c(0, 0, .02, .02) + 540) %% 360 - 180,
+      lat = c(64, 64.01, 64, 64.01)
+    )
+    as.vector(stats::dist(.rb_vp_to_metres(d)))
+  }
+  at_0 <- far(0)
+  expect_equal(at_0[1], 1112, tolerance = .001)
+  for (lon in c(-20, 170, 179.99, -180)) {
+    expect_equal(far(lon), at_0, tolerance = .001)
+  }
+  # a missing position is missing alone
+  expect_equal(
+    is.na(.rb_vp_to_metres(data.frame(lon = c(NA, -20, -20), lat = c(NA, 64, 64)))[, 1]),
+    c(TRUE, FALSE, FALSE)
+  )
+})
