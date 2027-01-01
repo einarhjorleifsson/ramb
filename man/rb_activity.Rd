@@ -74,7 +74,8 @@ set its nets, is hauling, and one lying still elsewhere is waiting. With a trawl
 one with less than 25 minutes of towing, 5 for a dredge, is none, since most such are a vessel slowing down near a
 harbour. How far from port a ping is, as a share of the voyage's farthest, speaks too, since the vessel mostly works
 far out; where \code{voyage_basis} says that a voyage starts or ends in a silence, it does not. And a demersal seine's
-voyages are read twice, the second time with how much that vessel turned in each part of the first reading;
+voyages are read twice, the second time with how much that vessel turned in each part of the first reading. The
+reading is made for a longline that lies on the bottom and is hauled slowly, not for a drifting one;
 \item \code{"speed"}: the vessel's fishing speed alone, for pots, jigs and other gear;
 \item \code{"none"}: undecided. The gear is not known, or is one that no method here can read (a purse seine), or the ping has no
 speed.
