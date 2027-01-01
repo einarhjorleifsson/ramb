@@ -422,6 +422,16 @@
     character(0),
     after = "rb_create_port_calls"
   ),
+  # the visits of method "visits" that part the voyages (fishycode plan 101)
+  .rb_step(
+    "rb_select_port_calls",
+    "trip",
+    "builder",
+    "visits",
+    c("vid", "port_call_id", "port_id", "T_in", "T_out"),
+    "n_visits",
+    after = "rb_create_port_calls"
+  ),
   .rb_step(
     "rb_create_voyages",
     "trip",

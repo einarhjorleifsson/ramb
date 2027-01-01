@@ -59,6 +59,7 @@ reference:
   contents:
   - rb_flag_port_event
   - rb_create_port_calls
+  - rb_select_port_calls
   - rb_merge_port_calls
   - rb_create_voyages
   - rb_add_voyages

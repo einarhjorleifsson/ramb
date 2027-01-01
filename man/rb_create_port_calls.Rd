@@ -189,13 +189,18 @@ to the ping after, less the time to sail in and out; it is \code{Inf} where the 
 For a silence nothing was heard: \code{T_in} and \code{T_out} are the earliest and the latest it can have been there, and the
 two lengths are the same.
 
-Choose the visits that part your voyages when you cut them, for example those that can have lasted two hours:
+And two speeds, in knots, from the steps between pings. \code{slow_kn} is the slowest step that touches the visit, the ones
+into and out of it included: near 0 where the vessel stood still, several knots where it passed by. \code{left_kn} is the
+fastest step or told speed (a column \code{speed}, if the pings have one) from the visit's end until the vessel's next one.
+Both are \code{NA} for a silence.
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{calls <- rb_create_port_calls(pings, ports, method = "visits")
-rb_create_voyages(pings, dplyr::filter(calls, dur_max_h >= 2), min_pings = 1)
+\code{\link[=rb_select_port_calls]{rb_select_port_calls()}} chooses the visits that part your voyages:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{visits <- rb_create_port_calls(pings, ports, method = "visits")
+rb_create_voyages(pings, rb_select_port_calls(visits), min_pings = 1)
 }\if{html}{\out{</div>}}
 
-With \code{events} that tell of most visits, leave the silences out there: \code{dplyr::filter(calls, rule == "visit", dur_max_h >= 2)}. A silence that no port report speaks of is less often a visit. In six years from 2008
+With \code{events} that tell of most visits, leave the silences out first: \code{dplyr::filter(visits, rule == "visit")}. A silence that no port report speaks of is less often a visit. In six years from 2008
 to 2023 the Icelandic vessels had landed a catch in 7 to 63 \% of those of two hours to three days, by year and
 length, and in 60 to 85 \% of the visits of that length. A voyage cut in two at sea loses the time from its last
 ping to the next.
@@ -231,6 +236,7 @@ Other trip:
 \code{\link[=rb_create_voyages]{rb_create_voyages()}},
 \code{\link[=rb_flag_port_event]{rb_flag_port_event()}},
 \code{\link[=rb_link_trip_voyages]{rb_link_trip_voyages()}},
-\code{\link[=rb_merge_port_calls]{rb_merge_port_calls()}}
+\code{\link[=rb_merge_port_calls]{rb_merge_port_calls()}},
+\code{\link[=rb_select_port_calls]{rb_select_port_calls()}}
 }
 \concept{trip}

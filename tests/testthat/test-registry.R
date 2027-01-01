@@ -46,7 +46,7 @@ test_that("rows hang together: kinds, stages, inputs and the step before", {
   expect_true(all(verb[reg$kind == "step"] %in% c("add", "flag")))
   expect_true(all(
     verb[reg$kind == "builder"] %in%
-      c("create", "link", "share", "add", "limit", "merge")
+      c("create", "link", "share", "add", "limit", "merge", "select")
   ))
   # the input is the function's first argument
   first <- vapply(
