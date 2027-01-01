@@ -1,3 +1,14 @@
+# ramb 2027.01.01
+
+- `rb_port()`: **a port call is a visit to a port in which the vessel stood still, however short it was.** Until now it was a
+  visit that can have lasted two hours, so a landing of an hour did not end a voyage. Standing still is a step between two
+  pings under `still_kn`, 1 knot. Where the pings are too far apart to show it, the two hours still decide (`min_dwell_s`).
+  Two visits to one port with no sailing between them are one port call. `rb_port(still_kn = 0)` is the old rule, the joining
+  apart.
+- New `rb_select_port_calls()`: the same choice among the visits of `rb_create_port_calls(method = "visits")`.
+- `rb_create_port_calls(method = "visits")` gives two more columns: `slow_kn`, the slowest step that touches the visit, and
+  `left_kn`, the fastest step or told speed from its end to the vessel's next visit.
+
 # ramb 2026.12.30.9
 
 - `?rb_record`: what to do with a record whose start and end were entered together.

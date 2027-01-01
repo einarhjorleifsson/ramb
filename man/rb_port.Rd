@@ -4,7 +4,14 @@
 \alias{rb_port}
 \title{Was it in port?}
 \usage{
-rb_port(pings, ports, port_events = NULL, min_dwell_s = 7200, save_to = NULL)
+rb_port(
+  pings,
+  ports,
+  port_events = NULL,
+  still_kn = 1,
+  min_dwell_s = 7200,
+  save_to = NULL
+)
 }
 \arguments{
 \item{pings}{A data frame or a lazy DuckDB table with \code{vid}, \code{time}, \code{lon} and \code{lat}. Flagged pings (\code{\link[=rb_flag]{rb_flag()}}) are
@@ -17,25 +24,31 @@ departure) and, if known, \code{lon} and \code{lat}, each is first held against 
 (\code{\link[=rb_flag_port_event]{rb_flag_port_event()}}), and only the good ones count; with a column \code{good} of your own, that is used. With
 neither, every message is believed.}
 
-\item{min_dwell_s}{A visit that cannot have lasted this many seconds is no port call.}
+\item{still_kn}{Under this speed, in knots, the vessel stands still. 0 judges by the length of the visit alone.}
+
+\item{min_dwell_s}{A visit with no stop seen is a port call if it can have lasted this many seconds. \code{Inf} leaves those
+out.}
 
 \item{save_to}{A folder. The tables behind the row are written there: \code{port_visit.parquet}, every visit and silence
-however short, and \code{port_call.parquet}, those that are port calls. Both carry \code{port_call_id}, the beginning and the
-end, and the least and the most the visit can have lasted. The default writes nothing.}
+however short, and \code{port_call.parquet}, the port calls. Both carry \code{port_call_id}, the beginning and the end, the least
+and the most the visit can have lasted, and its slowest step. The default writes nothing.}
 }
 \value{
 \code{pings}, the same rows in the same order, with \code{port_call_id} and \code{port_id} (in port; else \code{NA}),
 \code{last_port_call_id} (the vessel's latest port call so far; \code{NA} before its first), \code{port_from} and \code{port_to} (at
 sea: the ports either side; \code{NA} where the track begins or ends at sea) and \code{port_basis}. A \code{port_call_id} is a
-number within its vessel; the numbers have gaps where a visit was too short.
+number within its vessel; the numbers have gaps where a visit is no
+port call of its own.
 }
 \description{
 A row of the fishing-activity flow. Each ping gets the port call it lies in, or, at sea, the port the vessel came from
 and the port it went to next.
 }
 \details{
-A \strong{port call} is a visit to a port that can have lasted \code{min_dwell_s}, two hours by default. What can show a visit,
-named in \code{port_basis}:
+A \strong{port call} is a visit to a port in which the vessel stood still, under \code{still_kn}, however short the visit was. Where
+the pings are too far apart to show it, it is a visit that can have lasted \code{min_dwell_s}, two hours by default. Two visits
+to one port with no sailing between them are one port call (\code{\link[=rb_select_port_calls]{rb_select_port_calls()}}). What can show a visit, named in
+\code{port_basis}:
 \itemize{
 \item \code{"pings"}: pings inside the port;
 \item \code{"events"}: a port message (\code{port_events}), or both (\code{"events+pings"});
@@ -47,7 +60,7 @@ At sea it is \code{"none"}. A port call may hold no ping at all. It still counts
 after it, which is how \code{\link[=rb_voyage]{rb_voyage()}} tells two voyages apart with no other table. A vessel passing through a port's
 area has made no port call, and those pings are at sea.
 
-The method is \code{\link[=rb_create_port_calls]{rb_create_port_calls()}}'s \code{"visits"}.
+The visits are those of \code{\link[=rb_create_port_calls]{rb_create_port_calls()}}'s method \code{"visits"}, and \code{\link[=rb_select_port_calls]{rb_select_port_calls()}} chooses among them.
 }
 \examples{
 box <- function(x, y) sf::st_polygon(list(cbind(x + c(-1, 1, 1, -1, -1) / 50, y + c(-1, -1, 1, 1, -1) / 50)))

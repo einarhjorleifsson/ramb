@@ -243,7 +243,7 @@ test_that("rb_port() and rb_voyage() give the port calls and voyages of the func
   dir <- withr::local_tempdir()
   r <- rb_voyage(rb_port(d, P, save_to = dir), save_to = dir)
   visits <- rb_create_port_calls(d, P, method = "visits")
-  calls <- dplyr::filter(visits, dur_max_h >= 2)
+  calls <- rb_select_port_calls(visits)
   v <- rb_create_voyages(d, calls, min_pings = 1, by_year = FALSE)
   a <- rb_add_voyages(d, v, calls, by_year = FALSE)
   expect_equal(r$port_call_id, a$port_call_id)
