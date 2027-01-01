@@ -81,6 +81,29 @@ test_that("a trawler lying at a speed of 0 is waiting, not towing", {
   expect_gt(mean(r$activity[d$truth == "waiting"] == "waiting"), .95)
 })
 
+test_that("an operation with towed gear holds a tow", {
+  # slowing down on the way home, as if to shoot and to haul, with no tow between
+  d <- mk_voyage(2)
+  slow <- d[rep(nrow(d), 90), ]
+  slow$speed <- rep(c(4.5, 1.2, 9), c(10, 30, 50))
+  slow$time <- slow$time + 60 * seq_len(90)
+  slow$lon <- slow$lon + cumsum(slow$speed) / 60 / 26.3
+  r <- rb_activity(rbind(d, slow))
+  expect_identical(unique(utils::tail(r$section, 90)), "homebound")
+  expect_false(any(utils::tail(r$fishing, 90)))
+  expect_equal(sum(rle(r$activity)$values == "towing"), 2)
+  # a ping stands for the time to the next one of its voyage
+  operation <- c(FALSE, TRUE, TRUE, TRUE, TRUE, FALSE)
+  towing <- c(FALSE, TRUE, TRUE, FALSE, FALSE, FALSE)
+  e <- 600 * 0:5
+  none <- function(voyage, minutes) {
+    which(.rb_vp_no_tow(voyage, e, operation, towing, minutes))
+  }
+  expect_equal(none(rep(1, 6), 20), integer())
+  expect_equal(none(rep(1, 6), 21), 2:5)
+  expect_equal(none(c(1, 1, 2, 2, 2, 2), 5), 2)
+})
+
 test_that("a midwater trawler searching as fast as it tows is not fishing", {
   min <- c(60, 240, 30, 180, 90, 60)
   kn <- rep(c(11, 4, 3, 4, 2, 11), min)

@@ -1,3 +1,11 @@
+# ramb 2027.01.01
+
+- `rb_activity()`: **an operation with a trawl or a dredge holds a tow.** One with less than 25 minutes of towing, 5 for a
+  dredge, is none, and its pings are steaming or waiting. A vessel that slows down near a harbour was read as a haul, and its
+  whole way home then counted as between two hauls. Hours in the wrong section of the voyage, before and now, on a national
+  fleet's logged times of 2017: bottom trawl 8.2 and 7.0 %, midwater trawl 18.2 and 15.9 %, Nephrops trawl 3.8 and 3.3 %,
+  shrimp trawl 3.2 and 2.9 %, dredge unchanged at 5.6 to 5.7 %. Other gears do not change.
+
 # ramb 2026.12.30.9
 
 - `?rb_record`: what to do with a record whose start and end were entered together.

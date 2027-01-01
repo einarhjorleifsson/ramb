@@ -36,7 +36,9 @@
 #'   such as that a trawl is set, then towed, then hauled, and a part is seldom very short. For longlines and seines the
 #'   shape of the track speaks too, and a net's setting is known by its place, where the vessel hauls hours or days later.
 #'   So is its hauling: a vessel lying still within 300 m of ground it ran at speed 4 to 120 hours before, where it can have
-#'   set its nets, is hauling, and one lying still elsewhere is waiting;
+#'   set its nets, is hauling, and one lying still elsewhere is waiting. With a trawl or a dredge an operation holds a tow:
+#'   one with less than 25 minutes of towing, 5 for a dredge, is none, since most such are a vessel slowing down near a
+#'   harbour;
 #' * `"speed"`: the vessel's fishing speed alone, for pots, jigs and other gear;
 #' * `"none"`: undecided. The gear is not known, or is one that no method here can read (a purse seine), or the ping has no
 #'   speed.

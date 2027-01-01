@@ -263,6 +263,18 @@
   })
 }
 
+# TRUE in the stretches of operation with less than `minutes` of towing. A ping stands for the time to its voyage's next one
+.rb_vp_no_tow <- function(voyage, e, operation, towing, minutes) {
+  dt <- c(diff(e), 0)
+  dt[c(voyage[-1] != voyage[-length(voyage)], TRUE)] <- 0
+  towed <- stats::ave(
+    dt * towing,
+    dplyr::consecutive_id(voyage, operation),
+    FUN = sum
+  )
+  operation & towed < 60 * minutes
+}
+
 # One vessel's voyages: the part of each ping, and the speeds they were read at. `d` is in time order, its voyage_id whole
 # numbers; `range` is where the peak of the work's speed is looked for, and `usual_work` its speed where none is seen (the
 # seine takes neither: it closes at 2 knots). `near` and `set_line`, what the track's shape says, are the function's own,
@@ -417,6 +429,7 @@
       E[, w] <- E[, w] + lr
     }
   }
+  fit <- E
   # each part as so many steps in a row, so that a stay is seldom very short
   sub <- rep(seq_len(nrow(p)), p$steps)
   E <- E[, sub, drop = FALSE]
@@ -447,9 +460,26 @@
       start
     )
   }
-  part <- p$part[sub[path + 1]]
-  word <- p$word[sub[path + 1]]
-  operation <- p$operation[sub[path + 1]]
+  state <- sub[path + 1]
+  # an operation with towed gear holds a tow. One with less towing than an eighth of the table's is most often a boat that
+  # slows down near a harbour: each of its pings gets the other part its speed fits best
+  if (gear %in% c("trawl", "pelagic", "dredge")) {
+    tow <- p$part == table$work
+    none <- .rb_vp_no_tow(
+      d$voyage_id,
+      d$e,
+      p$operation[state],
+      tow[state],
+      min(.rb_vp_times) * p$minutes[tow]
+    )
+    others <- which(!p$operation)
+    state[none] <- others[
+      max.col(fit[none, others, drop = FALSE], ties.method = "first")
+    ]
+  }
+  part <- p$part[state]
+  word <- p$word[state]
+  operation <- p$operation[state]
   # a net's setting is named by its place, most often on an earlier voyage than the hauling, which stays as read: at speed,
   # within 300 metres of where the boat hauls 4 to 120 hours later (fishycode decision 454). Where pings are dense, by the
   # majority over five minutes either side, so that a single ping does not make a setting
