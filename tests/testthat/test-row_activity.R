@@ -123,6 +123,94 @@ test_that("a midwater trawler searching as fast as it tows is not fishing", {
   expect_lt(mean(r$fishing[truth == "searching"]), .05)
 })
 
+test_that("how far from port a ping is speaks only where the voyage runs from port to port", {
+  # out 10 km, back to 4, and a second voyage that never leaves the harbour
+  d <- data.frame(
+    voyage_id = rep(1:2, c(5, 2)),
+    lon = 0,
+    lat = 60 + c(0, 5, 10, 4, 0, 0, .1) / 111.2
+  )
+  # 0, 5, 10, 4 and 0 km of 10; and 100 m is none of the half kilometre that is the least
+  expect_equal(.rb_vp_reach_class(d), c(1, 5, 8, 5, 1, 1, 1))
+  d$ported <- rep(c(TRUE, FALSE), c(5, 2))
+  expect_equal(.rb_vp_reach_class(d), c(1, 5, 8, 5, 1, NA, NA))
+  for (g in .rb_kinds_whole) {
+    parts <- .rb_voyage_table(g)$parts$part
+    expect_setequal(rownames(.rb_vp_reach[[g]]), parts)
+    expect_equal(ncol(.rb_vp_reach[[g]]), 8)
+  }
+  # the way out is 30 km and the tow another 11: 20 minutes at a tow's speed near port, and as long far out
+  kn <- c(rep(3, 40), rep(9, 110), rep(3, 120), rep(1.2, 12), rep(9, 130))
+  d <- data.frame(
+    vid = 1,
+    voyage_id = 1,
+    gear = "OTB",
+    time = as.POSIXct("2024-06-01", tz = "UTC") + 60 * seq_along(kn),
+    speed = kn,
+    lat = 64,
+    lon = -20 + cumsum(kn * rep(c(1, -1), c(282, 130))) / 60 / 26.3
+  )
+  near <- 1:40
+  towing <- function(...) {
+    r <- rb_activity(cbind(d, ...))
+    sum(r$activity[near] == "towing")
+  }
+  known <- towing(voyage_basis = "port_calls")
+  expect_equal(towing(), known)
+  silent <- towing(voyage_basis = "open_start")
+  expect_equal(towing(voyage_basis = NA_character_), silent)
+  expect_lte(known, silent)
+})
+
+test_that("voyage_turn_cpp() measures the turn over five minutes either side", {
+  # ten minutes north, then ten east, a ping a minute, 100 m a minute; then the next voyage, straight
+  x <- c(rep(0, 11), 100 * 1:10, 0, 100, 200)
+  y <- c(100 * 0:10, rep(1000, 10), 0, 0, 0)
+  v <- rep(1:2, c(21, 3))
+  e <- 60 * seq_along(x)
+  r <- voyage_turn_cpp(e, x, y, v, 300, 60, 3600)
+  expect_equal(r[11], 90)
+  expect_equal(r[c(2, 6, 16, 20, 23)], rep(0, 5))
+  expect_true(all(is.na(r[c(1, 21, 22, 24)])))
+  # by the definition itself, on an uneven track
+  withr::local_seed(4)
+  n <- 300
+  e <- cumsum(sample(c(20, 60, 200, 900, 5000), n, TRUE))
+  x <- cumsum(rnorm(n, 0, 80))
+  y <- cumsum(rnorm(n, 0, 80))
+  v <- rep(1:3, each = 100)
+  plain <- vapply(
+    seq_len(n),
+    function(i) {
+      b <- which(v == v[i] & seq_len(n) < i)
+      f <- which(v == v[i] & seq_len(n) > i)
+      if (!length(b) || !length(f)) {
+        return(NA_real_)
+      }
+      a <- if (any(e[b] <= e[i] - 300)) max(b[e[b] <= e[i] - 300]) else min(b)
+      z <- if (any(e[f] >= e[i] + 300)) min(f[e[f] >= e[i] + 300]) else max(f)
+      u <- c(x[i] - x[a], y[i] - y[a])
+      w <- c(x[z] - x[i], y[z] - y[i])
+      if (min(sqrt(sum(u^2)), sqrt(sum(w^2))) < 60 || max(e[i] - e[a], e[z] - e[i]) > 3600) {
+        return(NA_real_)
+      }
+      acos(max(-1, min(1, sum(u * w) / sqrt(sum(u^2) * sum(w^2))))) * 180 / pi
+    },
+    0
+  )
+  expect_equal(voyage_turn_cpp(e, x, y, v, 300, 60, 3600), plain, tolerance = 1e-5)
+  # a boat's own turning: more often seen in a part than in the others is above 0, and no class is impossible
+  says <- .rb_vp_own_turns(
+    c(rep(1, 200), rep(7, 200), NA),
+    c(rep("running", 200), rep("towing", 200), "towing"),
+    c("running", "towing", "lying")
+  )
+  expect_gt(says["running", 1], 0)
+  expect_gt(says["towing", 7], 0)
+  expect_true(all(is.finite(says)))
+  expect_equal(colMeans(says), rep(0, 7))
+})
+
 test_that("a seine fishes from when its net goes out until the ropes are closed", {
   e <- 60 * c(0:9, 20)
   setting <- c(FALSE, rep(TRUE, 5), FALSE, TRUE, TRUE, FALSE, TRUE)

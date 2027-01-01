@@ -1,3 +1,12 @@
+# ramb 2027.01.01.1
+
+- `rb_activity()`: **how far from port a ping is now speaks for what the vessel does,** for every gear whose voyages are read
+  whole. A vessel mostly works far out and steams near. The distance is to the nearer of the voyage's two ends, as a share of its
+  farthest ping's. Mostly it names the way out and home better, and changes the hours fished little. It says nothing where
+  `voyage_basis`, from `rb_voyage()`, tells that a voyage starts or ends in a silence, so keep that column.
+- `rb_activity()`: **a demersal seiner's voyages are read twice,** the second time with how much that vessel turned in each part
+  of the first reading. It takes twice the time for that gear.
+
 # ramb 2027.01.01
 
 - `rb_activity()`: **an operation with a trawl or a dredge holds a tow.** One with less than 25 minutes of towing, 5 for a

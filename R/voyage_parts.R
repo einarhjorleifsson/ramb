@@ -277,15 +277,16 @@
 
 # One vessel's voyages: the part of each ping, and the speeds they were read at. `d` is in time order, its voyage_id whole
 # numbers; `range` is where the peak of the work's speed is looked for, and `usual_work` its speed where none is seen (the
-# seine takes neither: it closes at 2 knots). `near` and `set_line`, what the track's shape says, are the function's own,
-# for its later readings.
+# seine takes neither: it closes at 2 knots). `d$ported`, where it is there, is TRUE for a voyage known to run from port to
+# port. `near`, `set_line` and `turns`, what the track's shape says, are the function's own, for its later readings.
 .rb_read_voyages <- function(
   d,
   gear,
   range = c(0, Inf),
   usual_work = NA,
   near = NULL,
-  set_line = NULL
+  set_line = NULL,
+  turns = NULL
 ) {
   table <- .rb_voyage_table(gear)
   p <- table$parts
@@ -302,6 +303,12 @@
       .rb_read_voyages(d, gear, range, usual_work, near = near)$part ==
         "setting"
     )
+  }
+  # a seine is read twice: the first reading shows how much this boat turns in each part, which then witnesses the parts
+  if (gear == "seine" && is.null(turns)) {
+    k <- .rb_vp_turn_class(d)
+    first <- .rb_read_voyages(d, gear, range, usual_work, turns = NA)$part
+    turns <- list(class = k, says = .rb_vp_own_turns(k, first, p$part))
   }
   # the boat's two speeds, and every part placed from them by its word
   work <- table$usual_kn[["work"]]
@@ -428,6 +435,16 @@
     for (w in which(p$operation)) {
       E[, w] <- E[, w] + lr
     }
+  }
+  # how far from port: the hauls are mostly far out, the steaming mostly near
+  k <- .rb_vp_reach_class(d)
+  far <- !is.na(k)
+  E[far, ] <- E[far, ] +
+    .rb_vp_reach_weight * t(.rb_vp_reach[[gear]][p$part, k[far], drop = FALSE])
+  if (is.list(turns)) {
+    told <- !is.na(turns$class)
+    E[told, ] <- E[told, ] +
+      .rb_vp_witness_weight * t(turns$says[, turns$class[told], drop = FALSE])
   }
   fit <- E
   # each part as so many steps in a row, so that a stay is seldom very short
@@ -646,6 +663,100 @@
 )
 # neighbouring pings see the same shape and are not separate witnesses, so each counts for less than one
 .rb_vp_witness_weight <- .5
+
+# How far from port each ping is, in classes: the metres to the nearer of the voyage's two ends, as a share of its farthest
+# ping's (half a kilometre at least). NA, so that nothing is said, where the voyage is not known to run from port to port
+.rb_vp_reach_class <- function(d) {
+  xy <- .rb_vp_to_metres(d)
+  first <- match(d$voyage_id, d$voyage_id)
+  last <- nrow(d) + 1 - match(d$voyage_id, rev(d$voyage_id))
+  away <- function(i) sqrt(rowSums((xy - xy[i, , drop = FALSE])^2))
+  m <- pmin(away(first), away(last))
+  k <- findInterval(
+    m / pmax(500, stats::ave(m, first, FUN = max)),
+    c(0, .05, .1, .2, .4, .6, .8, .9)
+  )
+  if (!is.null(d$ported)) {
+    k[!(d$ported %in% TRUE)] <- NA
+  }
+  k
+}
+# How much oftener than all pings those of a part are at each of these shares (log), counted from Iceland's logbooks on half
+# of the boats of 2018. No boat is recognisable
+.rb_vp_reach <- list(
+  trawl = rbind(
+    hauling = c(-1.97, -1.4, -1.2, -0.56, -0.26, -0.02, 0.15, 0.35),
+    lying = c(2.23, 1.1, 0.14, -0.05, 0.23, -0.58, -0.58, -0.35),
+    running = c(0.83, 1.03, 1.08, 0.66, 0.27, 0.01, -0.49, -1.44),
+    shooting = c(-2.01, -1.37, -1.08, -0.47, -0.14, -0.02, 0.16, 0.28),
+    `slow running` = c(1.09, 0.7, 0.38, 0.23, 0.01, -0.12, -0.22, -0.18),
+    towing = c(-2.02, -1.38, -1.14, -0.38, -0.11, 0.03, 0.15, 0.23)
+  ),
+  pelagic = rbind(
+    hauling = c(-2.77, -1.77, -2, -0.87, -0.45, -0.04, 0.34, 0.72),
+    lying = c(0.88, -1.64, -1.54, -1.09, -0.38, 0.21, 0.15, 0.37),
+    running = c(0.34, 0.64, 0.59, 0.42, 0.21, -0.04, -0.61, -1.24),
+    searching = c(1.03, -0.17, -0.69, -0.68, -0.83, -0.15, 0.16, 0.39),
+    shooting = c(-3.01, -1.88, -2.49, -1.2, -1.07, 0.31, 0.69, 0.49),
+    `slow running` = c(0.15, -0.54, -0.35, -0.09, -0.03, 0.19, 0.08, 0.01),
+    towing = c(-2.88, -2.1, -1.49, -0.68, -0.19, -0.07, 0.42, 0.59)
+  ),
+  dredge = rbind(
+    hauling = c(-2.06, -1.34, -0.77, -0.57, -0.32, -0.25, 0.06, 0.25),
+    lying = c(0.49, 0.31, -1.2, 0.11, 0.35, -0.32, -0.18, 0.05),
+    running = c(1.21, 1.13, 1.07, 1.01, 0.9, 0.55, -0.87, -2.18),
+    shooting = c(0.1, -0.05, 0.04, 0.06, 0.04, 0.39, 0.07, -0.21),
+    `slow running` = c(0.89, -0.44, 0.31, 0.15, 0.26, 0.46, 0.06, -0.46),
+    towing = c(-2.06, -1.25, -1.07, -0.95, -0.75, -0.33, 0.19, 0.28)
+  ),
+  seine = rbind(
+    hauling = c(-1.82, -1.23, -1.06, -0.43, -0.25, 0.01, 0.24, 0.3),
+    lying = c(-0.09, -0.32, -0.72, -0.38, 0.01, 0.01, 0.09, 0.17),
+    running = c(0.87, 0.83, 0.82, 0.57, 0.33, -0.09, -0.62, -1.06),
+    shooting = c(-1.52, -1.02, -0.8, -0.46, -0.19, -0.03, 0.08, 0.4),
+    `slow running` = c(0.59, 0.07, -0.11, -0.27, -0.25, 0.01, 0.1, 0.09),
+    towing = c(-1.72, -1.05, -0.95, -0.4, -0.17, 0.1, 0.25, 0.15)
+  ),
+  line = rbind(
+    `back to the line` = c(-0.33, -0.2, -0.65, -0.63, -0.33, 0.11, 0.14, 0.09),
+    hauling = c(-1.87, -1.55, -1.9, -0.98, -0.33, -0.02, 0.16, 0.25),
+    lying = c(1.78, -0.62, -0.57, -1.1, -1.14, 0, 0.09, 0.04),
+    running = c(1.17, 1.26, 1.31, 1.08, 0.64, 0, -0.88, -1.63),
+    setting = c(-1.15, -0.86, -0.86, -0.45, -0.07, 0.07, 0.12, 0.09),
+    `slow running` = c(1.38, -0.77, -0.55, -0.13, -0.44, -0.09, 0.12, -0.02),
+    waiting = c(-2.14, -1.48, -2.23, -1.14, -0.77, 0.06, 0.25, 0.23)
+  ),
+  nets = rbind(
+    hauling = c(-2.46, -0.35, -0.88, -0.95, -0.73, -0.08, 0.19, 0.36),
+    lying = c(2.93, -2.66, -1.87, -2.6, -3.7, -1.84, 0.06, -0.55),
+    running = c(0.75, 0.49, 0.75, 0.72, 0.65, 0.11, -0.4, -1.38),
+    `slow running` = c(0.56, -0.39, -1.24, -0.86, -0.92, -0.13, 0.02, 0.36)
+  )
+)
+# neighbouring pings are as far from port as each other, and the order of the parts says some of the same
+.rb_vp_reach_weight <- .25
+
+# How much the boat turns at each ping, in classes: the course over the five minutes before it against the five after
+.rb_vp_turn_class <- function(d) {
+  xy <- .rb_vp_to_metres(d)
+  findInterval(
+    voyage_turn_cpp(d$e, xy[, 1], xy[, 2], d$voyage_id, 300, 60, 3600),
+    c(0, 3, 6, 12, 25, 50, 90)
+  )
+}
+# A boat's own turning: how much oftener each class is seen in a part, by a first reading, than in the others (log). Fifty
+# pings spread as all of them are go to each part, so that no class is impossible
+.rb_vp_own_turns <- function(class, part, parts) {
+  count <- function(k) tabulate(k[!is.na(k)], 7)
+  all <- count(class) + 1
+  n <- t(vapply(
+    parts,
+    function(p) count(class[part == p]) + 50 * all / sum(all),
+    numeric(7)
+  ))
+  says <- log(n / rowSums(n))
+  sweep(says, 2, colMeans(says))
+}
 
 # Pots, jigs and other gear, by the vessel's fishing speed alone. `d$smooth` is the speed smoothed over rb_activity()'s `window_s`.
 .rb_read_by_speed <- function(d, gear, range) {

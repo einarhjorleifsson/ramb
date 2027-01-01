@@ -33,6 +33,10 @@ voyage_ran_before_cpp <- function(e, x, y, be, bx, by, m, after, before) {
     .Call(`_ramb_voyage_ran_before_cpp`, e, x, y, be, bx, by, m, after, before)
 }
 
+voyage_turn_cpp <- function(e, x, y, voyage, tau, least, most) {
+    .Call(`_ramb_voyage_turn_cpp`, e, x, y, voyage, tau, least, most)
+}
+
 whack_forward_cpp <- function(lon, lat, time, ms_max, max_gap_sec, min_dt, feed = as.integer( c()), noise_m = 0) {
     .Call(`_ramb_whack_forward_cpp`, lon, lat, time, ms_max, max_gap_sec, min_dt, feed, noise_m)
 }

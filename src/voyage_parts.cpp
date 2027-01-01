@@ -119,3 +119,23 @@ LogicalVector voyage_ran_before_cpp(NumericVector e, NumericVector x, NumericVec
   }
   return out;
 }
+
+// How much the track turns at each ping, degrees from 0 to 180: the way made good from the last ping `tau` seconds or more
+// before it, against that to the first ping `tau` seconds or more after it, or else the voyage's own end. NA at the two
+// ends, and where either way is shorter than `least` metres (no course to speak of) or longer than `most` seconds
+// [[Rcpp::export]]
+NumericVector voyage_turn_cpp(NumericVector e, NumericVector x, NumericVector y, IntegerVector voyage, double tau,
+                              double least, double most) {
+  int n = e.size(), a = 0, b = 0;
+  NumericVector out(n, NA_REAL);
+  for (int i = 0; i < n; i++) {
+    while (a < i && (voyage[a] != voyage[i] || (a + 1 < i && e[a + 1] <= e[i] - tau))) a++;
+    b = std::max(b, i);
+    while (b + 1 < n && voyage[b + 1] == voyage[i] && (b == i || e[b] < e[i] + tau)) b++;
+    if (a == i || b == i || e[i] - e[a] > most || e[b] - e[i] > most) continue;
+    double x1 = x[i] - x[a], y1 = y[i] - y[a], x2 = x[b] - x[i], y2 = y[b] - y[i];
+    if (std::hypot(x1, y1) < least || std::hypot(x2, y2) < least) continue;
+    out[i] = std::fabs(std::atan2(x1 * y2 - y1 * x2, x1 * x2 + y1 * y2)) * 180 / M_PI;
+  }
+  return out;
+}

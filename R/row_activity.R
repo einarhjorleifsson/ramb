@@ -38,7 +38,9 @@
 #'   So is its hauling: a vessel lying still within 300 m of ground it ran at speed 4 to 120 hours before, where it can have
 #'   set its nets, is hauling, and one lying still elsewhere is waiting. With a trawl or a dredge an operation holds a tow:
 #'   one with less than 25 minutes of towing, 5 for a dredge, is none, since most such are a vessel slowing down near a
-#'   harbour;
+#'   harbour. How far from port a ping is, as a share of the voyage's farthest, speaks too, since the vessel mostly works
+#'   far out; where `voyage_basis` says that a voyage starts or ends in a silence, it does not. And a demersal seine's
+#'   voyages are read twice, the second time with how much that vessel turned in each part of the first reading;
 #' * `"speed"`: the vessel's fishing speed alone, for pots, jigs and other gear;
 #' * `"none"`: undecided. The gear is not known, or is one that no method here can read (a purse seine), or the ping has no
 #'   speed.
@@ -84,7 +86,8 @@
 #' With a ping an hour or less often the short parts fall between the pings.
 #'
 #' @param pings The pings from [rb_gear()]: a data frame or a lazy DuckDB table with `vid`, `time`, `lon`, `lat`, `speed`
-#'   (knots), `voyage_id` and `gear`. If they have a column `fishing`, its answers are kept and only the empty ones filled.
+#'   (knots), `voyage_id` and `gear`. A voyage is taken to run from port to port, unless a column `voyage_basis`, from
+#'   [rb_voyage()], says otherwise. If they have a column `fishing`, its answers are kept and only the empty ones filled.
 #'   A column `phase`, from [rb_record()], holds the logged times. Flagged pings are left out, and get empty columns. Hand in all of a vessel's voyages together: its speeds are read from
 #'   them all, and nets are hauled on a later voyage than they were set: a voyage alone does not show where they stand.
 #' @param gears Which kind of gear each of your gears is: `gear` and `gear_class`, one of `"trawl"` (any bottom trawl),
@@ -191,7 +194,8 @@ rb_activity <- function(
     sprintf(
       "
 WITH a AS (SELECT DISTINCT ON (p.vid, p.time) p.vid, p.time, p.voyage_id, CAST(p.lon AS DOUBLE) AS lon,
-                  CAST(p.lat AS DOUBLE) AS lat, CAST(p.speed AS DOUBLE) AS speed, p.gear, k.rb_kind, %s AS told
+                  CAST(p.lat AS DOUBLE) AS lat, CAST(p.speed AS DOUBLE) AS speed, p.gear, k.rb_kind, %s AS told,
+                  %s AS ported
            FROM (SELECT * FROM (%s) WHERE %s) p JOIN %s k ON k.gear = p.gear
            WHERE p.voyage_id IS NOT NULL AND p.speed IS NOT NULL AND isfinite(p.speed) AND k.rb_kind <> 'purse'
            ORDER BY p.vid, p.time),
@@ -209,6 +213,12 @@ FROM b ORDER BY rb_k",
         )
       } else {
         "CAST(NULL AS VARCHAR)"
+      },
+      # a voyage known to start or end in a silence has no port there to measure from
+      if ("voyage_basis" %in% have) {
+        "coalesce(CAST(p.voyage_basis AS VARCHAR) = 'port_calls', FALSE)"
+      } else {
+        "TRUE"
       },
       .rb_sql(p),
       usable,
@@ -505,7 +515,7 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
     d <- DBI::dbGetQuery(
       con,
       sprintf(
-        "SELECT rb_k, rb_g, rb_kind, CAST(voyage_id AS VARCHAR) AS voyage_id, e, lon, lat, speed, smooth, told
+        "SELECT rb_k, rb_g, rb_kind, CAST(voyage_id AS VARCHAR) AS voyage_id, e, lon, lat, speed, smooth, told, ported
          FROM %s WHERE rb_g BETWEEN %.0f AND %.0f ORDER BY rb_k",
         x,
         groups$rb_g[b[1]],

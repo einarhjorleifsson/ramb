@@ -8,7 +8,8 @@ rb_activity(pings, gears = NULL, window_s = 300, save_to = NULL)
 }
 \arguments{
 \item{pings}{The pings from \code{\link[=rb_gear]{rb_gear()}}: a data frame or a lazy DuckDB table with \code{vid}, \code{time}, \code{lon}, \code{lat}, \code{speed}
-(knots), \code{voyage_id} and \code{gear}. If they have a column \code{fishing}, its answers are kept and only the empty ones filled.
+(knots), \code{voyage_id} and \code{gear}. A voyage is taken to run from port to port, unless a column \code{voyage_basis}, from
+\code{\link[=rb_voyage]{rb_voyage()}}, says otherwise. If they have a column \code{fishing}, its answers are kept and only the empty ones filled.
 A column \code{phase}, from \code{\link[=rb_record]{rb_record()}}, holds the logged times. Flagged pings are left out, and get empty columns. Hand in all of a vessel's voyages together: its speeds are read from
 them all, and nets are hauled on a later voyage than they were set: a voyage alone does not show where they stand.}
 
@@ -71,7 +72,9 @@ shape of the track speaks too, and a net's setting is known by its place, where 
 So is its hauling: a vessel lying still within 300 m of ground it ran at speed 4 to 120 hours before, where it can have
 set its nets, is hauling, and one lying still elsewhere is waiting. With a trawl or a dredge an operation holds a tow:
 one with less than 25 minutes of towing, 5 for a dredge, is none, since most such are a vessel slowing down near a
-harbour;
+harbour. How far from port a ping is, as a share of the voyage's farthest, speaks too, since the vessel mostly works
+far out; where \code{voyage_basis} says that a voyage starts or ends in a silence, it does not. And a demersal seine's
+voyages are read twice, the second time with how much that vessel turned in each part of the first reading;
 \item \code{"speed"}: the vessel's fishing speed alone, for pots, jigs and other gear;
 \item \code{"none"}: undecided. The gear is not known, or is one that no method here can read (a purse seine), or the ping has no
 speed.

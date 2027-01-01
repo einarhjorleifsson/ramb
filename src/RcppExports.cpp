@@ -141,6 +141,23 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// voyage_turn_cpp
+NumericVector voyage_turn_cpp(NumericVector e, NumericVector x, NumericVector y, IntegerVector voyage, double tau, double least, double most);
+RcppExport SEXP _ramb_voyage_turn_cpp(SEXP eSEXP, SEXP xSEXP, SEXP ySEXP, SEXP voyageSEXP, SEXP tauSEXP, SEXP leastSEXP, SEXP mostSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type e(eSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type y(ySEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type voyage(voyageSEXP);
+    Rcpp::traits::input_parameter< double >::type tau(tauSEXP);
+    Rcpp::traits::input_parameter< double >::type least(leastSEXP);
+    Rcpp::traits::input_parameter< double >::type most(mostSEXP);
+    rcpp_result_gen = Rcpp::wrap(voyage_turn_cpp(e, x, y, voyage, tau, least, most));
+    return rcpp_result_gen;
+END_RCPP
+}
 // whack_forward_cpp
 LogicalVector whack_forward_cpp(NumericVector lon, NumericVector lat, NumericVector time, double ms_max, double max_gap_sec, double min_dt, IntegerVector feed, double noise_m);
 RcppExport SEXP _ramb_whack_forward_cpp(SEXP lonSEXP, SEXP latSEXP, SEXP timeSEXP, SEXP ms_maxSEXP, SEXP max_gap_secSEXP, SEXP min_dtSEXP, SEXP feedSEXP, SEXP noise_mSEXP) {
@@ -281,6 +298,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_ramb_voyage_likelihood_cpp", (DL_FUNC) &_ramb_voyage_likelihood_cpp, 5},
     {"_ramb_voyage_closing_cpp", (DL_FUNC) &_ramb_voyage_closing_cpp, 4},
     {"_ramb_voyage_ran_before_cpp", (DL_FUNC) &_ramb_voyage_ran_before_cpp, 9},
+    {"_ramb_voyage_turn_cpp", (DL_FUNC) &_ramb_voyage_turn_cpp, 7},
     {"_ramb_whack_forward_cpp", (DL_FUNC) &_ramb_whack_forward_cpp, 8},
     {"_ramb_whack_forward_vote_cpp", (DL_FUNC) &_ramb_whack_forward_vote_cpp, 10},
     {"_ramb_whack_local_v_cpp", (DL_FUNC) &_ramb_whack_local_v_cpp, 20},
