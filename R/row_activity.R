@@ -61,6 +61,22 @@
 #' voyage whole does. For pots, jigs and other gear those two are the same. Every row after this one takes the pings you give
 #' it, so the effort of another answer is the sum of `hours` over it.
 #'
+#' **The hauls are numbered.** `haul_id` counts the unbroken stretches of `fishing` in each voyage, from 1. Where the pings have
+#' the `record_id` of [rb_record()], a logged haul is one haul, even if the vessel was read as steaming in the middle of it, and
+#' the next logged one is another. A dredger turns round between two tows and hardly slows, so outside the logged times a
+#' dredger's stretch is split at each sharp turn: 90 degrees or more, and the sharpest within five minutes either side. The
+#' hours are not touched by it. `haul_id` is empty where `fishing` is not `TRUE`, and for a purse seine, whose logged operations
+#' have their `record_id`.
+#'
+#' @section How sure is the number of hauls:
+#' Less than the hours are. Two hauls with little between them are easily read as one, and a pause in a haul splits it. Of 100
+#' logged hauls of a national fleet, this many were found as one stretch that held no other haul: Norway lobster trawl 89,
+#' midwater trawl 84, longline 83, bottom trawl 69, nets 43, shrimp trawl 41. For the dredge it was 58, and 11 without the split at
+#' the turns; but 28 of 100 tows were still run together and 18 split in two or more. That is measured on one fleet. On 17 tows of
+#' six small Portuguese dredgers, which turn within the tow, the split made many pieces of one tow: there, count the stretches
+#' of `fishing` instead.
+#' For pots, jigs and other gear a number is a stretch at the working speed, not a string of pots.
+#'
 #' @section How sure is it:
 #' Not equally for every gear, and logged or measured times are better wherever there are any. What follows is of the pings
 #' with no logged time. The function was held against a national fleet's logged times in four years, on the days on which
@@ -107,7 +123,7 @@
 #'   default writes nothing.
 #'
 #' @return `pings`, the same rows in the same order, with `activity`, `activity_basis`, `section`, `fishing` (`TRUE`,
-#'   `FALSE`, or `NA` for undecided), `fishing_basis`, `fishing_track` and `fishing_speed`.
+#'   `FALSE`, or `NA` for undecided), `fishing_basis`, `fishing_track`, `fishing_speed` and `haul_id`.
 #' @references
 #' Joo, R., et al. (2013) Hidden Markov models: the best models for forager movements? PLoS ONE 8, e71246.
 #' \doi{10.1371/journal.pone.0071246}
@@ -160,7 +176,8 @@ rb_activity <- function(
       "section",
       "fishing_basis",
       "fishing_track",
-      "fishing_speed"
+      "fishing_speed",
+      "haul_id"
     ),
     have
   )
@@ -196,7 +213,7 @@ rb_activity <- function(
       "
 WITH a AS (SELECT DISTINCT ON (p.vid, p.time) p.vid, p.time, p.voyage_id, CAST(p.lon AS DOUBLE) AS lon,
                   CAST(p.lat AS DOUBLE) AS lat, CAST(p.speed AS DOUBLE) AS speed, p.gear, k.rb_kind, %s AS told,
-                  %s AS ported
+                  %s AS ported, %s AS record, %s AS given
            FROM (SELECT * FROM (%s) WHERE %s) p JOIN %s k ON k.gear = p.gear
            WHERE p.voyage_id IS NOT NULL AND p.speed IS NOT NULL AND isfinite(p.speed) AND k.rb_kind <> 'purse'
            ORDER BY p.vid, p.time),
@@ -221,6 +238,12 @@ FROM b ORDER BY rb_k",
       } else {
         "TRUE"
       },
+      if (logged && "record_id" %in% have) {
+        "CAST(p.record_id AS VARCHAR)"
+      } else {
+        "CAST(NULL AS VARCHAR)"
+      },
+      if (given) "p.fishing" else "CAST(NULL AS BOOLEAN)",
       .rb_sql(p),
       usable,
       kinds,
@@ -280,7 +303,8 @@ SELECT %s, r.activity, CASE WHEN p.rb_ok AND p.voyage_id IS NOT NULL THEN coales
        CASE WHEN %s THEN 'given' WHEN p.rb_ok AND p.voyage_id IS NULL THEN 'in_port' WHEN %s THEN 'record'
             WHEN p.rb_ok THEN coalesce(r.basis, 'none') END AS fishing_basis,
        CASE WHEN p.rb_ok AND p.voyage_id IS NULL THEN FALSE ELSE r.track END AS fishing_track,
-       CASE WHEN p.rb_ok AND p.voyage_id IS NULL THEN FALSE ELSE r.by_speed END AS fishing_speed
+       CASE WHEN p.rb_ok AND p.voyage_id IS NULL THEN FALSE ELSE r.by_speed END AS fishing_speed,
+       r.haul_id
 FROM (SELECT *, coalesce(%s, FALSE) AS rb_ok, CASE WHEN rb_ok AND voyage_id IS NOT NULL THEN vid END AS rb_vid
       FROM (%s)) p
 LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
@@ -497,6 +521,62 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
   setting & e >= half
 }
 
+# Which haul each fishing ping is in: the unbroken stretches of them in a voyage. A logged haul is one, however its pings
+# were read, and the next logged one is another. A dredger turns round between two tows and hardly slows, so outside the logged
+# times its stretches are parted where it turns
+.rb_number_hauls <- function(d, fishing, kind) {
+  n <- length(fishing)
+  fishing <- fishing %in% TRUE
+  if (!any(fishing)) {
+    return(rep(NA_integer_, n))
+  }
+  opens <- fishing &
+    c(TRUE, !fishing[-n] | d$voyage_id[-1] != d$voyage_id[-n])
+  record <- ifelse(is.na(d$told), NA, d$record)
+  # the logged haul last seen in the stretch: another one opens a new haul
+  k <- which(fishing & !is.na(record))
+  m <- length(k)
+  if (m > 1) {
+    same <- cumsum(opens)[k]
+    other <- record[k[-1]] != record[k[-m]]
+    opens[k[-1][other & same[-1] == same[-m]]] <- TRUE
+  }
+  if (kind == "dredge") {
+    opens <- opens | (fishing & is.na(d$told) & .rb_turns_round(d))
+  }
+  haul <- cumsum(opens)
+  haul[!fishing] <- NA
+  # the stretches of one logged haul are one haul
+  if (m > 1) {
+    key <- paste(d$voyage_id[k], record[k])
+    first <- haul[k][match(key, key)]
+    to <- seq_len(max(haul, na.rm = TRUE))
+    to[haul[k]] <- pmin(to[haul[k]], first)
+    haul <- to[haul]
+  }
+  haul
+}
+
+# Where a dredger turns round: its sharpest turn within five minutes, of `.rb_turn_round` degrees or more, by the way made good
+# over the three minutes before and after
+.rb_turn_round <- 90
+.rb_turns_round <- function(d) {
+  xy <- .rb_vp_to_metres(d)
+  turn <- voyage_turn_cpp(d$e, xy[, 1], xy[, 2], d$voyage_id, 180, 40, 1200)
+  turn[is.na(turn)] <- 0
+  out <- logical(length(turn))
+  # a voyage's pings lie apart from the next one's
+  z <- d$e - min(d$e) + d$voyage_id * (diff(range(d$e)) + 601)
+  for (i in which(turn >= .rb_turn_round)) {
+    j <- (findInterval(z[i] - 300, z, left.open = TRUE) + 1):findInterval(
+      z[i] + 300,
+      z
+    )
+    out[i] <- i == j[which.max(turn[j])]
+  }
+  out
+}
+
 # Every vessel read, some at a time, the answers in a table of their own: vid, time, activity, section, fishing, basis
 .rb_activity_read <- function(con, x, groups, batch = 5e5) {
   kn <- data.frame(
@@ -507,7 +587,7 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
   answers <- .rb_temp_table(
     con,
     "SELECT CAST(NULL AS BIGINT) AS rb_k, '' AS activity, '' AS section, FALSE AS fishing, '' AS basis, FALSE AS track,
-            FALSE AS by_speed WHERE FALSE"
+            FALSE AS by_speed, CAST(NULL AS INTEGER) AS haul WHERE FALSE"
   )
   for (b in split(
     seq_len(nrow(groups)),
@@ -516,7 +596,7 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
     d <- DBI::dbGetQuery(
       con,
       sprintf(
-        "SELECT rb_k, rb_g, rb_kind, CAST(voyage_id AS VARCHAR) AS voyage_id, e, lon, lat, speed, smooth, told, ported
+        "SELECT rb_k, rb_g, rb_kind, CAST(voyage_id AS VARCHAR) AS voyage_id, e, lon, lat, speed, smooth, told, ported, record, given
          FROM %s WHERE rb_g BETWEEN %.0f AND %.0f ORDER BY rb_k",
         x,
         groups$rb_g[b[1]],
@@ -527,25 +607,31 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
     a <- lapply(b, function(i) {
       g <- groups[i, ]
       one <- d[rows[[as.character(g$rb_g)]], ]
+      one$voyage_id <- dplyr::consecutive_id(one$voyage_id)
       whole <- g$rb_kind %in% .rb_kinds_whole
       if (is.na(g$speed_max) && g$rb_kind != "seine") {
         # no speed to go by: the log alone, where there is one
-        one <- one[!is.na(one$told), ]
+        one$haul <- .rb_number_hauls(
+          one,
+          dplyr::coalesce(one$given, one$told != "setting", FALSE),
+          g$rb_kind
+        )
+        one <- one[!is.na(one$told) | !is.na(one$haul), ]
         return(
           if (nrow(one)) {
             data.frame(
               rb_k = one$rb_k,
               activity = one$told,
-              section = "operation",
+              section = ifelse(is.na(one$told), NA, "operation"),
               fishing = one$told != "setting",
-              basis = "record",
+              basis = ifelse(is.na(one$told), NA, "record"),
               track = NA,
-              by_speed = NA
+              by_speed = NA,
+              haul = one$haul
             )
           }
         )
       }
-      one$voyage_id <- dplyr::consecutive_id(one$voyage_id)
       range <- c(g$speed_min, g$speed_max)
       r <- if (whole) {
         .rb_read_voyages(
@@ -582,6 +668,7 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
           one$told == "setting" | in_range
         }
       r$word[sure] <- one$told[sure]
+      fishing <- fishes(r$word) | (seine & log)
       data.frame(
         rb_k = one$rb_k,
         activity = r$word,
@@ -590,10 +677,15 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
           one$e,
           r$operation | log
         ),
-        fishing = fishes(r$word) | (seine & log),
+        fishing = fishing,
         basis = ifelse(log, "record", if (whole) "voyage" else "speed"),
         track = track,
-        by_speed = in_range
+        by_speed = in_range,
+        haul = .rb_number_hauls(
+          one,
+          dplyr::coalesce(one$given, fishing),
+          g$rb_kind
+        )
       )
     })
     a <- do.call(rbind, a)
@@ -609,7 +701,13 @@ LEFT JOIN %s r ON r.vid = p.rb_vid AND r.time = p.time",
     table = .rb_temp_table(
       con,
       sprintf(
-        "SELECT x.vid, x.time, a.* EXCLUDE (rb_k) FROM %s x JOIN %s a USING (rb_k)",
+        # the hauls numbered through the voyage, whatever gear each was made with
+        "
+WITH a AS (SELECT x.vid, x.time, x.voyage_id, x.rb_g, a.* EXCLUDE (rb_k) FROM %s x JOIN %s a USING (rb_k)),
+h AS (SELECT vid, voyage_id, rb_g, haul, row_number() OVER (PARTITION BY vid, voyage_id ORDER BY min(time), rb_g) AS haul_id
+      FROM a WHERE haul IS NOT NULL GROUP BY vid, voyage_id, rb_g, haul)
+SELECT a.* EXCLUDE (voyage_id, rb_g, haul), CAST(h.haul_id AS INTEGER) AS haul_id
+FROM a LEFT JOIN h ON h.vid = a.vid AND h.voyage_id = a.voyage_id AND h.rb_g = a.rb_g AND h.haul = a.haul",
         x,
         answers
       )

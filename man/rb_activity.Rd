@@ -32,7 +32,7 @@ default writes nothing.}
 }
 \value{
 \code{pings}, the same rows in the same order, with \code{activity}, \code{activity_basis}, \code{section}, \code{fishing} (\code{TRUE},
-\code{FALSE}, or \code{NA} for undecided), \code{fishing_basis}, \code{fishing_track} and \code{fishing_speed}.
+\code{FALSE}, or \code{NA} for undecided), \code{fishing_basis}, \code{fishing_track}, \code{fishing_speed} and \code{haul_id}.
 }
 \description{
 A row of the fishing-activity flow. Every ping at sea gets a word for what the vessel does, the section of the voyage it
@@ -96,7 +96,25 @@ with an answer of the user's own too, so that you can choose, or see what the ch
 \code{fishing} against \code{fishing_track} shows what the logged times do; \code{fishing_track} against \code{fishing_speed}, what reading the
 voyage whole does. For pots, jigs and other gear those two are the same. Every row after this one takes the pings you give
 it, so the effort of another answer is the sum of \code{hours} over it.
+
+\strong{The hauls are numbered.} \code{haul_id} counts the unbroken stretches of \code{fishing} in each voyage, from 1. Where the pings have
+the \code{record_id} of \code{\link[=rb_record]{rb_record()}}, a logged haul is one haul, even if the vessel was read as steaming in the middle of it, and
+the next logged one is another. A dredger turns round between two tows and hardly slows, so outside the logged times a
+dredger's stretch is split at each sharp turn: 90 degrees or more, and the sharpest within five minutes either side. The
+hours are not touched by it. \code{haul_id} is empty where \code{fishing} is not \code{TRUE}, and for a purse seine, whose logged operations
+have their \code{record_id}.
 }
+\section{How sure is the number of hauls}{
+
+Less than the hours are. Two hauls with little between them are easily read as one, and a pause in a haul splits it. Of 100
+logged hauls of a national fleet, this many were found as one stretch that held no other haul: Norway lobster trawl 89,
+midwater trawl 84, longline 83, bottom trawl 69, nets 43, shrimp trawl 41. For the dredge it was 58, and 11 without the split at
+the turns; but 28 of 100 tows were still run together and 18 split in two or more. That is measured on one fleet. On 17 tows of
+six small Portuguese dredgers, which turn within the tow, the split made many pieces of one tow: there, count the stretches
+of \code{fishing} instead.
+For pots, jigs and other gear a number is a stretch at the working speed, not a string of pots.
+}
+
 \section{How sure is it}{
 
 Not equally for every gear, and logged or measured times are better wherever there are any. What follows is of the pings

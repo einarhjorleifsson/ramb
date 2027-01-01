@@ -120,7 +120,8 @@
       "fishing",
       "fishing_basis",
       "fishing_track",
-      "fishing_speed"
+      "fishing_speed",
+      "haul_id"
     ),
     after = "rb_gear"
   ),

@@ -738,3 +738,54 @@ test_that("the metres along a track are the same at every longitude, across 180 
     c(TRUE, FALSE, FALSE)
   )
 })
+
+test_that("the hauls are numbered through each voyage, and the log parts them", {
+  d <- rbind(mk_voyage(3), mk_voyage(2, voyage = 2L, seed = 2, day = 5))
+  r <- rb_activity(d)
+  expect_identical(is.na(r$haul_id), !r$fishing)
+  ids <- function(x, v) unique(x$haul_id[x$voyage_id == v & x$fishing])
+  expect_equal(ids(r, 1), 1:3)
+  expect_equal(ids(r, 2), 1:2)
+  # shuffled and lazy
+  d$i <- seq_len(nrow(d))
+  z <- dplyr::collect(rb_activity(as_lazy(d[withr::with_seed(1, sample(nrow(d))), ])))
+  expect_identical(z$haul_id[order(z$i)], r$haul_id)
+  # two logged tows with nothing between them are two; one the boat steamed a while in is one
+  k <- which(d$truth == "towing" & d$voyage_id == 1)[1:120]
+  d$phase <- d$record_id <- NA
+  d$phase[k] <- "tow"
+  d$record_id[k] <- rep(c("a", "b"), each = 60)
+  expect_equal(ids(rb_activity(d), 1), 1:4)
+  d$record_id[k] <- "a"
+  d$speed[k[50:70]] <- 9
+  one <- rb_activity(d)
+  expect_false(all(one$fishing[k]))
+  expect_equal(ids(one, 1), 1:3)
+  # an answer of the user's own is numbered as it stands
+  d <- mk_voyage(2)
+  d$fishing <- FALSE
+  d$fishing[c(5:9, 20:30)] <- TRUE
+  expect_equal(ids(rb_activity(d), 1), 1:2)
+  expect_equal(which(!is.na(rb_activity(d)$haul_id)), c(5:9, 20:30))
+})
+
+test_that("a dredge's tows are parted where it turns round, and a trawl's are not", {
+  # four tows of half an hour there and back, 100 m a minute, with no change of speed
+  y <- cumsum(rep(rep(c(100, -100), 2), each = 30))
+  n <- length(y)
+  d <- data.frame(
+    e = 60 * seq_len(n), lon = -20, lat = 65 + y / 111200, voyage_id = 1L,
+    told = NA_character_, record = NA_character_
+  )
+  on <- rep(TRUE, n)
+  haul <- .rb_number_hauls(d, on, "dredge")
+  expect_equal(unique(haul), 1:4)
+  expect_true(all(abs(which(diff(haul) == 1) - c(30, 60, 90)) <= 2))
+  expect_equal(unique(.rb_number_hauls(d, on, "trawl")), 1L)
+  # a logged tow is never cut, and a voyage's last ping is no neighbour of the next one's first
+  logged <- transform(d, told = "towing", record = "a")
+  expect_equal(unique(.rb_number_hauls(logged, on, "dredge")), 1L)
+  expect_equal(.rb_number_hauls(d, !on, "dredge"), rep(NA_integer_, n))
+  two <- rbind(d[1:30, ], transform(d[31:60, ], voyage_id = 2L))
+  expect_equal(unique(.rb_number_hauls(two, rep(TRUE, 60), "trawl")), 1:2)
+})

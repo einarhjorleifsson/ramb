@@ -1,3 +1,11 @@
+# ramb 2027.01.01.3
+
+- `rb_activity()`: **the hauls are numbered,** in a new column `haul_id`, from 1 in each voyage: the unbroken stretches of
+  `fishing`. A logged haul is one, and the next logged one is another.
+- **A dredger's tows are split where it turns round,** outside the logged times: at a turn of 90 degrees or more, the sharpest
+  within five minutes either side. Of 1,341 logged tows, 784 were found as one stretch of their own, and 153 without the split. No
+  hours change. On 17 tows of small Portuguese dredgers that turn within the tow it splits too much; see the help.
+
 # ramb 2027.01.01.2
 
 - `rb_port()`: **a port call is a visit to a port in which the vessel stood still, however short it was.** Until now it was a
