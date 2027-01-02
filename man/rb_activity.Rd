@@ -134,10 +134,12 @@ trust the hours alone;
 count the whole operation, of which this is 58 \%;
 \item \strong{nets}: 114 \%, and 19 \% wrong, but many of the logs enter the working day, steaming between the nets and all, and cannot
 judge them. On a gillnet survey that wrote down when each hauling began and where the net lay, 92 \% of the hauling was
-found. On public tracks, a person's label on each ping, 11 \% of the pings were wrong in Italy, 16 \% in Madagascar and 20 \%
-in Denmark (38 \% on the one boat with trammel nets);
+found. On public tracks, a person's label on each ping, 16 \% of the pings were wrong in Madagascar and 20 \% in Denmark
+(38 \% on the one boat with trammel nets);
 \item \strong{pots}, by the speed alone: on six public sets with the hauling labelled 2, 4, 5, 7, 8 and 15 \% of the pings were
-wrong. Mostly it is too much: a boat that creeps or waits at the speed it hauls at.
+wrong. Mostly it is too much: a boat that creeps or waits at the speed it hauls at;
+\item \strong{passive gear of a kind not given}: one public set, five boats in Italy, read here as nets. A person labelled each ping,
+and 11 \% of the pings were wrong. It says nothing certain about nets or about pots.
 }
 
 With a ping an hour or less often the short parts fall between the pings.

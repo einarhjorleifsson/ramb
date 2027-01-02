@@ -1,3 +1,9 @@
+# ramb 2027.01.02
+
+- `?rb_activity`: **the Italian figure is no longer given under nets.** The public set behind it (five boats, Lattanzi and others)
+  gives its gear as passive gear and does not say which kind. We had read it as nets and called it so, here and in the news of
+  2026.12.30.7. The 11 % of pings wrong stands, as what the net reading gives on that set. No code changes.
+
 # ramb 2027.01.01.3
 
 - `rb_activity()`: **the hauls are numbered,** in a new column `haul_id`, from 1 in each voyage: the unbroken stretches of
@@ -53,7 +59,7 @@
   net lay, and reach down to a stop, while the fish is cleared. Of that survey's hauling 92 % is found, 79 % before. It calls
   more hours hauling, a fifth more in one fleet. Wrong, before and now: 19.9 and 19.1 % of the hours in four years of a national
   fleet's logged times, 33.6 and 30.5 % of the pings in Norway's reports, 15.9 and 15.8 % in Madagascar. Where the labels were
-  drawn from the track by experts it does a little worse: 9.8 and 10.9 % in Italy, 18.6 and 19.5 % in Denmark. No other gear
+  drawn from the track by experts it does a little worse: 9.8 and 10.9 % in Italy (passive gear of a kind not given, see 2027.01.02), 18.6 and 19.5 % in Denmark. No other gear
   changes. Hand in all of a vessel's voyages: where the setting is not in the data, nothing says where the nets are.
 
 # ramb 2026.12.30.6
